@@ -5,9 +5,9 @@ import tarfile;
 import time;
 import from compression.zstd { ZstdFile }
 import from io { BytesIO }
-import from c { def atoi(s: str) -> i32;  }
+import from c { def atoi(s: str) -> i32;  def __jac_platform_id -> i32;  }
 
-import from _cache_platform { platform_cache_home }
+import from _cache_platform { cache_home_rule }
 
 glob CACHEDIR_TAG: str = "CACHEDIR.TAG",
      CACHEDIR_TAG_TEXT: bytes = (

@@ -7,7 +7,7 @@ glob PY_VER: str = "3.14",
      PYMEM_ALLOCATOR_MIMALLOC: int = 7;
 
 import from c {
-    def malloc(size: int) -> int;  def free(ptr: int) -> None;  obj PyApi {
+    def malloc(size: int) -> int;  def free(ptr: int) -> None;  def __jac_platform_id -> i32;  obj PyApi {
         has PyInitConfig_Create: Callable[[], int] = 0,
             PyInitConfig_Free: Callable[[int], None] = 0,
             PyInitConfig_GetError: Callable[[int, int], i32] = 0,

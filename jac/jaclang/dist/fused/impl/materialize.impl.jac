@@ -61,31 +61,39 @@ impl prepare_cache_root(base: str) {
 }
 
 impl cache_root -> str {
-    home: str = os.environ.get("HOME", "");
-    base: str = os.environ.get("JAC_CACHE_HOME", "");
-    if base != "" {
-        if base.startswith("~/") and home != "" {
-            base = home + base[1:len(base)];
-        }
-    } else {
-        xdg: str = os.environ.get("XDG_CACHE_HOME", "");
-        if xdg != "" {
-            base = xdg + "/jac";
-        } elif home != "" {
-            base = platform_cache_home(home);
-        }
-    }
+    pid = int(__jac_platform_id());
+    base = cache_home_rule(
+        pid,
+        os.environ.get("JAC_CACHE_HOME", ""),
+        os.environ.get("XDG_CACHE_HOME", ""),
+        os.environ.get("HOME", ""),
+        os.environ.get("LOCALAPPDATA", ""),
+        os.environ.get("USERPROFILE", "")
+    );
     if base != "" and dir_writable(base) {
         prepare_cache_root(base);
         return base;
     }
     tmp: str = os.environ.get("TMPDIR", "");
-    if tmp == "" {
-        tmp = "/tmp";
+    fallback = "";
+    if pid == 2 {
+        if tmp == "" {
+            tmp = os.environ.get("TMP", "");
+        }
+        if tmp == "" {
+            tmp = os.environ.get("TEMP", "");
+        }
+        if tmp != "" {
+            fallback = tmp + "/jac-cache";
+        }
+    } else {
+        if tmp == "" {
+            tmp = "/tmp";
+        }
+        fallback = f"{tmp}/jac-cache-{int(getuid())}";
     }
-    fallback: str = f"{tmp}/jac-cache-{int(getuid())}";
-    if not dir_writable(fallback) {
-        die("no writable cache directory (set JAC_CACHE_HOME or TMPDIR)");
+    if fallback == "" or not dir_writable(fallback) {
+        die("no writable cache directory (set JAC_CACHE_HOME)");
         return "";
     }
     prepare_cache_root(fallback);
