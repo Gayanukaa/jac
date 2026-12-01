@@ -35,7 +35,11 @@ def fake_release(ver: str) -> dict[str, any] {
                 "browser_download_url": f"https://x.test/jac-{ver}-linux-x86_64"
             },
             {"name": f"jac-{ver}-linux-x86_64-jacpython"},
-            {"name": "jac-dev-linux-x86_64"}
+            {"name": "jac-dev-linux-x86_64"},
+            {
+                "name": f"jac-{ver}-windows-x86_64",
+                "browser_download_url": f"https://x.test/jac-{ver}-windows-x86_64"
+            }
         ]
     };
 }
@@ -59,12 +63,17 @@ def run_flow(
     readonly: bool = False,
     managed: bool = False,
     installer_managed: bool = True,
-    sidecar: str = "ok"
+    sidecar: str = "ok",
+    windows: bool = False
 ) -> (int, Path, any, list[str], Path) {
     tmp = Path(tempfile.mkdtemp(prefix="upd_self_"));
-    target = tmp / "jac";
+    target = tmp / ("jac.exe" if windows else "jac");
     body = fake_bin() if real_bin else b"#!/bin/sh\necho nope\n";
     target.write_bytes(body);
+    if windows {
+        # A leftover from an earlier Windows update that the next one clears.
+        (tmp / "jac.exe.old").write_bytes(b"stale");
+    }
     os.chmod(target, 0o755);
     if installer_managed {
         (tmp / ".jac-install").write_text("installed-by-jaseci-labs-install-script\n");
@@ -122,6 +131,12 @@ def run_flow(
     patch(
         "jaclang.dist.fused_binary.running_executable", return_value=str(target)
     ).start();
+    if windows {
+        patch(
+            "jaclang.dist.self_update.platform_triple",
+            return_value=("windows", "x86_64")
+        ).start();
+    }
     if linked is not None {
         patch(
             "jaclang.dist.fused_binary.linked_source_dir", return_value=linked
@@ -142,11 +157,13 @@ def run_flow(
 }
 
 
-test "platform triple maps linux and macos hosts, rejects the rest" {
+test "platform triple maps linux, macos and windows hosts, rejects the rest" {
     assert platform_triple("Linux", "x86_64") == ("linux", "x86_64");
     assert platform_triple("Linux", "amd64") == ("linux", "x86_64");
     assert platform_triple("Darwin", "arm64") == ("macos", "aarch64");
-    assert platform_triple("Windows", "x86_64") is None;
+    assert platform_triple("Windows", "AMD64") == ("windows", "x86_64");
+    assert platform_triple("Windows", "ARM64") == ("windows", "aarch64");
+    assert platform_triple("FreeBSD", "amd64") is None;
     assert platform_triple("Linux", "s390x") is None;
 }
 
@@ -163,6 +180,10 @@ test "asset match takes the default binary only, with its version" {
     ];
     assert release_asset(near, "linux", "x86_64") is None;
     assert release_asset([], "macos", "aarch64") is None;
+    win = release_asset(fake_release("2.3.1")["assets"], "windows", "x86_64");
+    assert win is not None and win[0]["name"] == "jac-2.3.1-windows-x86_64";
+    exe = [{"name": "jac-2.3.1-windows-x86_64.exe"}];
+    assert release_asset(exe, "windows", "x86_64") is None;
 }
 
 
@@ -355,6 +376,20 @@ test "flow: v-prefixed --release keeps the published tag" {
     (rc, target, fetchm, tags, tmp) = run_flow(release="v1.2.3");
     try {
         assert rc == 0 and tags == ["v1.2.3"];
+    } finally {
+        shutil.rmtree(tmp, ignore_errors=True);
+    }
+}
+
+
+test "flow: Windows swap moves the running exe aside, then clears it" {
+    payload = fake_bin(b"MZ new jac");
+    (rc, target, fetchm, tags, tmp) = run_flow(payload=payload, windows=True);
+    try {
+        assert rc == 0 and target.name == "jac.exe";
+        assert target.read_bytes() == payload;
+        assert fetchm.call_args[0][0].platform == "windows-x86_64";
+        assert sorted(p.name for p in tmp.iterdir()) == [".jac-install", "jac.exe"];
     } finally {
         shutil.rmtree(tmp, ignore_errors=True);
     }
