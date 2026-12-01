@@ -1,0 +1,6 @@
+[project]
+name = "win-port-probes"
+version = "0.1.0"
+
+[dev]
+jaclang_source = "../../../jac"
