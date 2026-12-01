@@ -73,6 +73,14 @@ impl Embed.init_interpreter(argv: list[str], parse_argv: bool) -> int {
         f"{pyhome}/lib/python{PY_VER}",
         f"{pyhome}/lib/python{PY_VER}/site-packages"
     ];
+    if int(__jac_platform_id()) == 2 {
+        search_paths = [
+            self.rt + "/site",
+            f"{pyhome}/DLLs",
+            f"{pyhome}/Lib",
+            f"{pyhome}/Lib/site-packages"
+        ];
+    }
     self.check(
         cfg, a.PyInitConfig_SetStr(cfg, "program_name", self.exe_path), "program_name"
     );
@@ -191,6 +199,9 @@ impl open_tree(rt: str, exe_path: str) -> Embed {
 
     export_ca_bundle(rt);
     libpath = f"{rt}/python/lib/libpython{PY_VER}{SHLIB_EXT}";
+    if int(__jac_platform_id()) == 2 {
+        libpath = f"{rt}/python/python{PY_VER_COMPACT}.dll";
+    }
     handle = dlopen(libpath, i32(RTLD_NOW | RTLD_GLOBAL));
     if handle == 0 {
         die(f"cannot load the bundled interpreter {libpath}: {dl_error()}");
