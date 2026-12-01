@@ -565,7 +565,10 @@ graph import {
     compiler.backends.native.llvm.binding --> project.compiler_host.ProjectHost.default_target_triple {
         get_default_triple
     }
-    compiler.backends.native.llvm.binding as llvm ++> cli.commands.native_build._application_ir;
+    compiler.backends.native.llvm.binding as llvm ++> [
+        cli.commands.native_build._application_ir,
+        cli.commands.native_build.native_build,
+    ]
     compiler.backends.native.llvm.binding as llvm --> cli.commands.execution._jab_native_bin
         | dist.seal.bake_native_payloads;
     type compiler.backends.native.llvm.binding.executionengine ++> cli.commands.execution {
@@ -1190,9 +1193,10 @@ graph import {
     compiler.placement.placement_solver ++> dist.seal.bake_native_payloads {
         native_default_path_ok
     }
-    compiler.target_spec ++> dist.precompile_bytecode._shared_suffix {
-        host_target_spec
-    }
+    compiler.target_spec ++> [
+        cli.commands.native_build.native_build { RELEASE_TARGETS },
+        dist.precompile_bytecode._shared_suffix { host_target_spec },
+    ]
     compiler.target_spec --> dist.precompile_bytecode.seal_native { host_target_spec }
     compiler.tools.code_intel ++> cli.commands.code | studio.native_agent {
         CodeIntelligence
