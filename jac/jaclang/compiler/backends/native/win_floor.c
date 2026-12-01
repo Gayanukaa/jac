@@ -72,6 +72,9 @@ int _stat64(const char *path, void *record);
 int _fstat64(int fd, void *record);
 int _gmtime64_s(void *out, const i64 *when);
 int _localtime64_s(void *out, const i64 *when);
+i64 _get_osfhandle(int fd);
+i64 _lseeki64(int fd, i64 offset, int origin);
+int _chmod(const char *path, int mode);
 
 /* ---- kernel32.dll ---- */
 u32 FlsAlloc(void *callback);
@@ -97,11 +100,17 @@ u32 WaitForSingleObject(HANDLE handle, u32 milliseconds);
 int CloseHandle(HANDLE handle);
 HANDLE CreateThread(void *security, size_t stack, void *start, void *argument, u32 flags, u32 *id);
 int GetExitCodeThread(HANDLE thread, u32 *code);
-HANDLE LoadLibraryW(const wchar *path);
+HANDLE LoadLibraryExW(const wchar *path, HANDLE file, u32 flags);
 void *GetProcAddress(HANDLE module, const char *name);
 int FreeLibrary(HANDLE module);
 HANDLE GetModuleHandleW(const wchar *name);
 u32 GetModuleFileNameW(HANDLE module, wchar *path, u32 size);
+int ReadFile(HANDLE file, void *buffer, u32 count, u32 *got, void *overlapped);
+HANDLE CreateFileW(const wchar *path, u32 access, u32 share, void *security, u32 disposition, u32 flags, HANDLE model);
+int SetFileTime(HANDLE file, const u64 *created, const u64 *accessed, const u64 *written);
+u32 GetFileAttributesW(const wchar *path);
+int CreateHardLinkW(const wchar *path, const wchar *existing, void *security);
+u8 CreateSymbolicLinkW(const wchar *path, const wchar *target, u32 flags);
 
 #define CP_UTF8 65001u
 
@@ -109,8 +118,10 @@ u32 GetModuleFileNameW(HANDLE module, wchar *path, u32 size);
 
 /* Linux numbers for the errors the floor reports itself. The UCRT's own
    errno values agree with Linux through ERANGE (34). */
+#define L_EPERM 1
 #define L_ENOENT 2
 #define L_EIO 5
+#define L_EBADF 9
 #define L_ENOMEM 12
 #define L_EACCES 13
 #define L_EEXIST 17
@@ -132,6 +143,8 @@ static int errno_of_win32(u32 code) {
     case 80: case 183: return L_EEXIST;
     case 267: return L_ENOTDIR;
     case 87: return L_EINVAL;
+    case 6: return L_EBADF;
+    case 1314: return L_EPERM;
     default: return L_EIO;
     }
 }
@@ -150,6 +163,11 @@ static wchar *wide_of(const char *text) {
 
 static void slashes_forward(char *path) {
     for (; *path; path++) if (*path == '\\') *path = '/';
+}
+
+/* LoadLibraryExW and a symlink's stored target want backslashes. */
+static void slashes_back(wchar *path) {
+    for (; *path; path++) if (*path == '/') *path = '\\';
 }
 
 void *memmem(const void *hay, size_t hay_len, const void *needle, size_t needle_len) {
@@ -452,6 +470,106 @@ ssize_t readlink(const char *path, char *buffer, size_t size) {
     return -1;
 }
 
+/* OVERLAPPED of kernel32: two status words, then the 64-bit file offset. */
+struct win_overlapped { u64 internal; u64 internal_high; u32 offset; u32 offset_high; HANDLE event; };
+
+/* ReadFile at an offset moves the file position; POSIX pread does not. */
+ssize_t pread(int fd, void *buffer, size_t count, i64 offset) {
+    HANDLE file = (HANDLE)_get_osfhandle(fd);
+    if (file == INVALID_HANDLE) { set_errno(L_EBADF); return -1; }
+    if (offset < 0) { set_errno(L_EINVAL); return -1; }
+    i64 position = _lseeki64(fd, 0, 1 /* SEEK_CUR */);
+    struct win_overlapped at;
+    memset(&at, 0, sizeof at);
+    at.offset = (u32)offset;
+    at.offset_high = (u32)((u64)offset >> 32);
+    u32 got = 0;
+    int ok = ReadFile(file, buffer, count > 0x7fffffff ? 0x7fffffffu : (u32)count, &got, &at);
+    u32 error = ok ? 0 : GetLastError();
+    if (position >= 0) _lseeki64(fd, position, 0 /* SEEK_SET */);
+    if (!ok && error != 38 /* ERROR_HANDLE_EOF */) { set_errno(errno_of_win32(error)); return -1; }
+    return (ssize_t)got;
+}
+
+/* Windows keeps one permission bit: read-only, the absence of owner write. */
+int chmod(const char *path, int mode) {
+    return _chmod(path, (mode & 0200) ? 0x180 : 0x100);
+}
+
+/* 100 ns intervals between 1601-01-01 and 1970-01-01. */
+#define FILETIME_UNIX_EPOCH 116444736000000000ULL
+
+struct linux_utimbuf { i64 actime; i64 modtime; };
+
+/* A FILE_WRITE_ATTRIBUTES handle also takes read-only files and directories. */
+int utime(const char *path, const struct linux_utimbuf *times) {
+    u64 accessed, written;
+    if (times) {
+        accessed = (u64)(times->actime * 10000000 + (i64)FILETIME_UNIX_EPOCH);
+        written = (u64)(times->modtime * 10000000 + (i64)FILETIME_UNIX_EPOCH);
+    } else {
+        GetSystemTimePreciseAsFileTime(&accessed);
+        written = accessed;
+    }
+    wchar *wide = wide_of(path);
+    if (!wide) return -1;
+    HANDLE file = CreateFileW(wide, 0x100, 7, NULL, 3 /* OPEN_EXISTING */, 0x02000000 /* BACKUP_SEMANTICS */, NULL);
+    u32 error = file == INVALID_HANDLE ? GetLastError() : 0;
+    free(wide);
+    if (file == INVALID_HANDLE) { set_errno(errno_of_win32(error)); return -1; }
+    int ok = SetFileTime(file, NULL, &accessed, &written);
+    if (!ok) error = GetLastError();
+    CloseHandle(file);
+    if (!ok) { set_errno(errno_of_win32(error)); return -1; }
+    return 0;
+}
+
+int link(const char *from, const char *to) {
+    wchar *wide_from = wide_of(from);
+    if (!wide_from) return -1;
+    wchar *wide_to = wide_of(to);
+    if (!wide_to) { free(wide_from); return -1; }
+    int ok = CreateHardLinkW(wide_to, wide_from, NULL);
+    if (!ok) set_errno(errno_of_win32(GetLastError()));
+    free(wide_from);
+    free(wide_to);
+    return ok ? 0 : -1;
+}
+
+/* Whether a symlink target names a directory, read from the link's folder. */
+static int target_is_dir(const char *target, const char *path) {
+    size_t base = 0;
+    if (!(target[0] == '/' || target[0] == '\\' || (target[0] && target[1] == ':'))) {
+        for (size_t i = 0; path[i]; i++) if (path[i] == '/' || path[i] == '\\') base = i + 1;
+    }
+    size_t n = strlen(target);
+    char *joined = malloc(base + n + 1);
+    if (!joined) return 0;
+    memcpy(joined, path, base);
+    memcpy(joined + base, target, n + 1);
+    wchar *wide = wide_of(joined);
+    free(joined);
+    if (!wide) return 0;
+    u32 attributes = GetFileAttributesW(wide);
+    free(wide);
+    return attributes != 0xffffffffu && (attributes & 0x10 /* DIRECTORY */);
+}
+
+/* Without Developer Mode or the privilege this fails with EPERM. */
+int symlink(const char *target, const char *path) {
+    wchar *wide_path = wide_of(path);
+    if (!wide_path) return -1;
+    wchar *wide_target = wide_of(target);
+    if (!wide_target) { free(wide_path); return -1; }
+    slashes_back(wide_target);
+    u32 flags = 2 /* ALLOW_UNPRIVILEGED_CREATE */ | (target_is_dir(target, path) ? 1u : 0u);
+    int ok = CreateSymbolicLinkW(wide_path, wide_target, flags) != 0;
+    if (!ok) set_errno(errno_of_win32(GetLastError()));
+    free(wide_path);
+    free(wide_target);
+    return ok ? 0 : -1;
+}
+
 /* ---- directories ---- */
 
 /* struct dirent as Linux x86-64 lays it out. */
@@ -589,9 +707,6 @@ int getpwnam_r(const char *name, struct linux_passwd *out, char *buffer, size_t 
 #define L_CLOCK_PROCESS_CPUTIME 2
 #define L_CLOCK_THREAD_CPUTIME 3
 
-/* 100 ns intervals between 1601-01-01 and 1970-01-01. */
-#define FILETIME_UNIX_EPOCH 116444736000000000ULL
-
 int clock_gettime(int clock, struct linux_timespec *out) {
     if (clock == L_CLOCK_REALTIME) {
         u64 now;
@@ -710,12 +825,20 @@ struct linux_tm *localtime_r(const i64 *when, struct linux_tm *out) {
 
 static u32 dl_last_error;
 
+/* A full path finds the DLL's own dependencies in its folder first. */
 void *dlopen(const char *path, int flags) {
     (void)flags;
     if (!path) return GetModuleHandleW(NULL);
     wchar *wide = wide_of(path);
     if (!wide) { dl_last_error = 87; return NULL; }
-    HANDLE module = LoadLibraryW(wide);
+    int drive = path[0] && path[1] == ':' && (path[2] == '/' || path[2] == '\\');
+    int unc = (path[0] == '/' || path[0] == '\\') && (path[1] == '/' || path[1] == '\\');
+    u32 search = 0;
+    if (drive || unc) {
+        slashes_back(wide);
+        search = 8 /* LOAD_WITH_ALTERED_SEARCH_PATH */;
+    }
+    HANDLE module = LoadLibraryExW(wide, NULL, search);
     if (!module) dl_last_error = GetLastError();
     free(wide);
     return module;

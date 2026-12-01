@@ -21,14 +21,21 @@ glob WIN_FLOOR_KERNEL32: list[str] = [
          "WaitForSingleObject",
          "CloseHandle",
          "CreateThread",
-         "LoadLibraryW",
+         "LoadLibraryExW",
          "GetProcAddress",
          "FreeLibrary",
          "GetModuleHandleW",
-         "GetModuleFileNameW"
+         "GetModuleFileNameW",
+         "ReadFile",
+         "CreateFileW",
+         "SetFileTime",
+         "GetFileAttributesW",
+         "CreateHardLinkW",
+         "CreateSymbolicLinkW"
      ],
      WIN_FLOOR_IR: str = r"""
 %struct.ucrt_stat64 = type { i32, i16, i16, i16, i16, i16, i32, i64, i64, i64, i64 }
+%struct.win_overlapped = type { i64, i64, i32, i32, ptr }
 %struct.linux_timespec = type { i64, i64 }
 %struct.linux_stat = type { i64, i64, i64, i32, i32, i32, i32, i64, i64, i64, i64, %struct.linux_timespec, %struct.linux_timespec, %struct.linux_timespec, [3 x i64] }
 %struct.linux_passwd = type { ptr, ptr, i32, i32, ptr, ptr, ptr }
@@ -709,7 +716,7 @@ define dso_local range(i32 -1, 1) i32 @rename(ptr noundef %0, ptr noundef %1) lo
 5:                                                ; preds = %2
   %6 = tail call ptr @_errno() #10
   store i32 22, ptr %6, align 4
-  br label %43
+  br label %36
 
 7:                                                ; preds = %2
   %8 = shl nuw i32 %3, 1
@@ -721,7 +728,7 @@ define dso_local range(i32 -1, 1) i32 @rename(ptr noundef %0, ptr noundef %1) lo
 12:                                               ; preds = %7
   %13 = tail call ptr @_errno() #10
   store i32 12, ptr %13, align 4
-  br label %43
+  br label %36
 
 14:                                               ; preds = %7
   %15 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef nonnull %10, i32 noundef %3) #10
@@ -741,73 +748,86 @@ define dso_local range(i32 -1, 1) i32 @rename(ptr noundef %0, ptr noundef %1) lo
   %25 = tail call ptr @_errno() #10
   store i32 %24, ptr %25, align 4
   tail call void @free(ptr noundef nonnull %10) #10
-  br label %43
+  br label %36
 
 26:                                               ; preds = %18
   %27 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %1, i32 noundef -1, ptr noundef nonnull %21, i32 noundef %16) #10
   %28 = tail call i32 @MoveFileExW(ptr noundef nonnull %10, ptr noundef nonnull %21, i32 noundef 3) #10
   %29 = icmp eq i32 %28, 0
-  br i1 %29, label %30, label %41
+  br i1 %29, label %30, label %34
 
 30:                                               ; preds = %26
   %31 = tail call i32 @GetLastError() #10
-  switch i32 %31, label %37 [
-    i32 2, label %38
-    i32 3, label %38
-    i32 15, label %38
-    i32 53, label %38
-    i32 67, label %38
-    i32 123, label %38
-    i32 161, label %38
-    i32 5, label %32
-    i32 19, label %32
-    i32 32, label %32
-    i32 33, label %32
-    i32 108, label %32
-    i32 8, label %33
-    i32 14, label %33
-    i32 80, label %34
-    i32 183, label %34
-    i32 267, label %35
-    i32 87, label %36
-  ]
+  %32 = tail call fastcc i32 @errno_of_win32(i32 noundef %31) #12
+  %33 = tail call ptr @_errno() #10
+  store i32 %32, ptr %33, align 4
+  br label %34
 
-32:                                               ; preds = %30, %30, %30, %30, %30
-  br label %38
-
-33:                                               ; preds = %30, %30
-  br label %38
-
-34:                                               ; preds = %30, %30
-  br label %38
-
-35:                                               ; preds = %30
-  br label %38
-
-36:                                               ; preds = %30
-  br label %38
-
-37:                                               ; preds = %30
-  br label %38
-
-38:                                               ; preds = %30, %30, %30, %30, %30, %30, %30, %32, %33, %34, %35, %36, %37
-  %39 = phi i32 [ 5, %37 ], [ 13, %32 ], [ 12, %33 ], [ 17, %34 ], [ 20, %35 ], [ 22, %36 ], [ 2, %30 ], [ 2, %30 ], [ 2, %30 ], [ 2, %30 ], [ 2, %30 ], [ 2, %30 ], [ 2, %30 ]
-  %40 = tail call ptr @_errno() #10
-  store i32 %39, ptr %40, align 4
-  br label %41
-
-41:                                               ; preds = %38, %26
+34:                                               ; preds = %30, %26
   tail call void @free(ptr noundef nonnull %10) #10
   tail call void @free(ptr noundef nonnull %21) #10
-  %42 = sext i1 %29 to i32
-  br label %43
+  %35 = sext i1 %29 to i32
+  br label %36
 
-43:                                               ; preds = %12, %5, %23, %41
-  %44 = phi i32 [ %42, %41 ], [ -1, %23 ], [ -1, %5 ], [ -1, %12 ]
-  ret i32 %44
+36:                                               ; preds = %12, %5, %23, %34
+  %37 = phi i32 [ %35, %34 ], [ -1, %23 ], [ -1, %5 ], [ -1, %12 ]
+  ret i32 %37
 }
 
 declare dso_local i32 @MoveFileExW(ptr noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
+
+define internal fastcc range(i32 1, 23) i32 @errno_of_win32(i32 noundef %0) unnamed_addr #4 {
+  switch i32 %0, label %9 [
+    i32 2, label %10
+    i32 3, label %10
+    i32 15, label %10
+    i32 53, label %10
+    i32 67, label %10
+    i32 123, label %10
+    i32 161, label %10
+    i32 5, label %2
+    i32 19, label %2
+    i32 32, label %2
+    i32 33, label %2
+    i32 108, label %2
+    i32 8, label %3
+    i32 14, label %3
+    i32 80, label %4
+    i32 183, label %4
+    i32 267, label %5
+    i32 87, label %6
+    i32 6, label %7
+    i32 1314, label %8
+  ]
+
+2:                                                ; preds = %1, %1, %1, %1, %1
+  br label %10
+
+3:                                                ; preds = %1, %1
+  br label %10
+
+4:                                                ; preds = %1, %1
+  br label %10
+
+5:                                                ; preds = %1
+  br label %10
+
+6:                                                ; preds = %1
+  br label %10
+
+7:                                                ; preds = %1
+  br label %10
+
+8:                                                ; preds = %1
+  br label %10
+
+9:                                                ; preds = %1
+  br label %10
+
+10:                                               ; preds = %1, %1, %1, %1, %1, %1, %1, %9, %8, %7, %6, %5, %4, %3, %2
+  %11 = phi i32 [ 5, %9 ], [ 13, %2 ], [ 12, %3 ], [ 17, %4 ], [ 20, %5 ], [ 22, %6 ], [ 9, %7 ], [ 1, %8 ], [ 2, %1 ], [ 2, %1 ], [ 2, %1 ], [ 2, %1 ], [ 2, %1 ], [ 2, %1 ], [ 2, %1 ]
+  ret i32 %11
+}
 
 declare dso_local i32 @GetLastError() local_unnamed_addr #1
 
@@ -966,6 +986,436 @@ define dso_local noundef i64 @readlink(ptr noundef readnone captures(none) %0, p
   store i32 22, ptr %4, align 4
   ret i64 -1
 }
+
+define dso_local range(i64 -1, 4294967296) i64 @pread(i32 noundef %0, ptr noundef %1, i64 noundef %2, i64 noundef %3) local_unnamed_addr #0 {
+  %5 = alloca %struct.win_overlapped, align 8
+  %6 = alloca i32, align 4
+  %7 = tail call i64 @_get_osfhandle(i32 noundef %0) #10
+  %8 = inttoptr i64 %7 to ptr
+  %9 = icmp eq i64 %7, -1
+  br i1 %9, label %10, label %12
+
+10:                                               ; preds = %4
+  %11 = tail call ptr @_errno() #10
+  store i32 9, ptr %11, align 4
+  br label %46
+
+12:                                               ; preds = %4
+  %13 = icmp slt i64 %3, 0
+  br i1 %13, label %14, label %16
+
+14:                                               ; preds = %12
+  %15 = tail call ptr @_errno() #10
+  store i32 22, ptr %15, align 4
+  br label %46
+
+16:                                               ; preds = %12
+  %17 = tail call i64 @_lseeki64(i32 noundef %0, i64 noundef 0, i32 noundef 1) #10
+  call void @llvm.lifetime.start.p0(i64 32, ptr nonnull %5) #11
+  %18 = call ptr @memset(ptr noundef nonnull %5, i32 noundef 0, i64 noundef 32) #10
+  %19 = trunc i64 %3 to i32
+  %20 = getelementptr inbounds nuw i8, ptr %5, i64 16
+  store i32 %19, ptr %20, align 8
+  %21 = lshr i64 %3, 32
+  %22 = trunc nuw nsw i64 %21 to i32
+  %23 = getelementptr inbounds nuw i8, ptr %5, i64 20
+  store i32 %22, ptr %23, align 4
+  call void @llvm.lifetime.start.p0(i64 4, ptr nonnull %6) #11
+  store i32 0, ptr %6, align 4
+  %24 = call i64 @llvm.umin.i64(i64 %2, i64 2147483647)
+  %25 = trunc nuw nsw i64 %24 to i32
+  %26 = call i32 @ReadFile(ptr noundef %8, ptr noundef %1, i32 noundef %25, ptr noundef nonnull %6, ptr noundef nonnull %5) #10
+  %27 = icmp eq i32 %26, 0
+  br i1 %27, label %28, label %30
+
+28:                                               ; preds = %16
+  %29 = call i32 @GetLastError() #10
+  br label %30
+
+30:                                               ; preds = %16, %28
+  %31 = phi i32 [ %29, %28 ], [ 0, %16 ]
+  %32 = icmp sgt i64 %17, -1
+  br i1 %32, label %33, label %35
+
+33:                                               ; preds = %30
+  %34 = call i64 @_lseeki64(i32 noundef %0, i64 noundef %17, i32 noundef 0) #10
+  br label %35
+
+35:                                               ; preds = %33, %30
+  %36 = icmp ne i32 %31, 38
+  %37 = select i1 %27, i1 %36, i1 false
+  br i1 %37, label %38, label %41
+
+38:                                               ; preds = %35
+  %39 = call fastcc i32 @errno_of_win32(i32 noundef %31) #12
+  %40 = call ptr @_errno() #10
+  store i32 %39, ptr %40, align 4
+  br label %44
+
+41:                                               ; preds = %35
+  %42 = load i32, ptr %6, align 4
+  %43 = zext i32 %42 to i64
+  br label %44
+
+44:                                               ; preds = %41, %38
+  %45 = phi i64 [ -1, %38 ], [ %43, %41 ]
+  call void @llvm.lifetime.end.p0(i64 4, ptr nonnull %6) #11
+  call void @llvm.lifetime.end.p0(i64 32, ptr nonnull %5) #11
+  br label %46
+
+46:                                               ; preds = %44, %14, %10
+  %47 = phi i64 [ -1, %10 ], [ -1, %14 ], [ %45, %44 ]
+  ret i64 %47
+}
+
+declare dso_local i64 @_get_osfhandle(i32 noundef) local_unnamed_addr #1
+
+declare dso_local i64 @_lseeki64(i32 noundef, i64 noundef, i32 noundef) local_unnamed_addr #1
+
+declare dso_local ptr @memset(ptr noundef, i32 noundef, i64 noundef) local_unnamed_addr #1
+
+declare dso_local i32 @ReadFile(ptr noundef, ptr noundef, i32 noundef, ptr noundef, ptr noundef) local_unnamed_addr #1
+
+define dso_local i32 @chmod(ptr noundef %0, i32 noundef %1) local_unnamed_addr #0 {
+  %3 = and i32 %1, 128
+  %4 = or disjoint i32 %3, 256
+  %5 = tail call i32 @_chmod(ptr noundef %0, i32 noundef %4) #10
+  ret i32 %5
+}
+
+declare dso_local i32 @_chmod(ptr noundef, i32 noundef) local_unnamed_addr #1
+
+define dso_local range(i32 -1, 1) i32 @utime(ptr noundef %0, ptr noundef readonly captures(address_is_null) %1) local_unnamed_addr #0 {
+  %3 = alloca i64, align 8
+  %4 = alloca i64, align 8
+  call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %3) #11
+  call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %4) #11
+  %5 = icmp eq ptr %1, null
+  br i1 %5, label %14, label %6
+
+6:                                                ; preds = %2
+  %7 = load i64, ptr %1, align 8
+  %8 = mul nsw i64 %7, 10000000
+  %9 = add nsw i64 %8, 116444736000000000
+  store i64 %9, ptr %3, align 8
+  %10 = getelementptr inbounds nuw i8, ptr %1, i64 8
+  %11 = load i64, ptr %10, align 8
+  %12 = mul nsw i64 %11, 10000000
+  %13 = add nsw i64 %12, 116444736000000000
+  br label %16
+
+14:                                               ; preds = %2
+  call void @GetSystemTimePreciseAsFileTime(ptr noundef nonnull %3) #10
+  %15 = load i64, ptr %3, align 8
+  br label %16
+
+16:                                               ; preds = %14, %6
+  %17 = phi i64 [ %15, %14 ], [ %13, %6 ]
+  store i64 %17, ptr %4, align 8
+  %18 = call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %19 = icmp slt i32 %18, 1
+  br i1 %19, label %20, label %22
+
+20:                                               ; preds = %16
+  %21 = call ptr @_errno() #10
+  store i32 22, ptr %21, align 4
+  br label %47
+
+22:                                               ; preds = %16
+  %23 = shl nuw i32 %18, 1
+  %24 = zext i32 %23 to i64
+  %25 = call ptr @malloc(i64 noundef %24) #10
+  %26 = icmp eq ptr %25, null
+  br i1 %26, label %27, label %29
+
+27:                                               ; preds = %22
+  %28 = call ptr @_errno() #10
+  store i32 12, ptr %28, align 4
+  br label %47
+
+29:                                               ; preds = %22
+  %30 = call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef nonnull %25, i32 noundef %18) #10
+  %31 = call ptr @CreateFileW(ptr noundef nonnull %25, i32 noundef 256, i32 noundef 7, ptr noundef null, i32 noundef 3, i32 noundef 33554432, ptr noundef null) #10
+  %32 = icmp eq ptr %31, inttoptr (i64 -1 to ptr)
+  br i1 %32, label %33, label %37
+
+33:                                               ; preds = %29
+  %34 = call i32 @GetLastError() #10
+  call void @free(ptr noundef nonnull %25) #10
+  %35 = call fastcc i32 @errno_of_win32(i32 noundef %34) #12
+  %36 = call ptr @_errno() #10
+  store i32 %35, ptr %36, align 4
+  br label %47
+
+37:                                               ; preds = %29
+  call void @free(ptr noundef nonnull %25) #10
+  %38 = call i32 @SetFileTime(ptr noundef %31, ptr noundef null, ptr noundef nonnull %3, ptr noundef nonnull %4) #10
+  %39 = icmp eq i32 %38, 0
+  br i1 %39, label %42, label %40
+
+40:                                               ; preds = %37
+  %41 = call i32 @CloseHandle(ptr noundef %31) #10
+  br label %47
+
+42:                                               ; preds = %37
+  %43 = call i32 @GetLastError() #10
+  %44 = call i32 @CloseHandle(ptr noundef %31) #10
+  %45 = call fastcc i32 @errno_of_win32(i32 noundef %43) #12
+  %46 = call ptr @_errno() #10
+  store i32 %45, ptr %46, align 4
+  br label %47
+
+47:                                               ; preds = %27, %20, %40, %33, %42
+  %48 = phi i32 [ -1, %33 ], [ -1, %42 ], [ 0, %40 ], [ -1, %20 ], [ -1, %27 ]
+  call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %4) #11
+  call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %3) #11
+  ret i32 %48
+}
+
+declare dso_local void @GetSystemTimePreciseAsFileTime(ptr noundef) local_unnamed_addr #1
+
+declare dso_local ptr @CreateFileW(ptr noundef, i32 noundef, i32 noundef, ptr noundef, i32 noundef, i32 noundef, ptr noundef) local_unnamed_addr #1
+
+declare dso_local i32 @SetFileTime(ptr noundef, ptr noundef, ptr noundef, ptr noundef) local_unnamed_addr #1
+
+define dso_local range(i32 -1, 1) i32 @link(ptr noundef %0, ptr noundef %1) local_unnamed_addr #0 {
+  %3 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %4 = icmp slt i32 %3, 1
+  br i1 %4, label %5, label %7
+
+5:                                                ; preds = %2
+  %6 = tail call ptr @_errno() #10
+  store i32 22, ptr %6, align 4
+  br label %36
+
+7:                                                ; preds = %2
+  %8 = shl nuw i32 %3, 1
+  %9 = zext i32 %8 to i64
+  %10 = tail call ptr @malloc(i64 noundef %9) #10
+  %11 = icmp eq ptr %10, null
+  br i1 %11, label %12, label %14
+
+12:                                               ; preds = %7
+  %13 = tail call ptr @_errno() #10
+  store i32 12, ptr %13, align 4
+  br label %36
+
+14:                                               ; preds = %7
+  %15 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef nonnull %10, i32 noundef %3) #10
+  %16 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %1, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %17 = icmp slt i32 %16, 1
+  br i1 %17, label %23, label %18
+
+18:                                               ; preds = %14
+  %19 = shl nuw i32 %16, 1
+  %20 = zext i32 %19 to i64
+  %21 = tail call ptr @malloc(i64 noundef %20) #10
+  %22 = icmp eq ptr %21, null
+  br i1 %22, label %23, label %26
+
+23:                                               ; preds = %18, %14
+  %24 = phi i32 [ 22, %14 ], [ 12, %18 ]
+  %25 = tail call ptr @_errno() #10
+  store i32 %24, ptr %25, align 4
+  tail call void @free(ptr noundef nonnull %10) #10
+  br label %36
+
+26:                                               ; preds = %18
+  %27 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %1, i32 noundef -1, ptr noundef nonnull %21, i32 noundef %16) #10
+  %28 = tail call i32 @CreateHardLinkW(ptr noundef nonnull %21, ptr noundef nonnull %10, ptr noundef null) #10
+  %29 = icmp eq i32 %28, 0
+  br i1 %29, label %30, label %34
+
+30:                                               ; preds = %26
+  %31 = tail call i32 @GetLastError() #10
+  %32 = tail call fastcc i32 @errno_of_win32(i32 noundef %31) #12
+  %33 = tail call ptr @_errno() #10
+  store i32 %32, ptr %33, align 4
+  br label %34
+
+34:                                               ; preds = %30, %26
+  tail call void @free(ptr noundef nonnull %10) #10
+  tail call void @free(ptr noundef nonnull %21) #10
+  %35 = sext i1 %29 to i32
+  br label %36
+
+36:                                               ; preds = %12, %5, %23, %34
+  %37 = phi i32 [ %35, %34 ], [ -1, %23 ], [ -1, %5 ], [ -1, %12 ]
+  ret i32 %37
+}
+
+declare dso_local i32 @CreateHardLinkW(ptr noundef, ptr noundef, ptr noundef) local_unnamed_addr #1
+
+define dso_local range(i32 -1, 1) i32 @symlink(ptr noundef %0, ptr noundef %1) local_unnamed_addr #0 {
+  %3 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %1, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %4 = icmp slt i32 %3, 1
+  br i1 %4, label %5, label %7
+
+5:                                                ; preds = %2
+  %6 = tail call ptr @_errno() #10
+  store i32 22, ptr %6, align 4
+  br label %91
+
+7:                                                ; preds = %2
+  %8 = shl nuw i32 %3, 1
+  %9 = zext i32 %8 to i64
+  %10 = tail call ptr @malloc(i64 noundef %9) #10
+  %11 = icmp eq ptr %10, null
+  br i1 %11, label %12, label %14
+
+12:                                               ; preds = %7
+  %13 = tail call ptr @_errno() #10
+  store i32 12, ptr %13, align 4
+  br label %91
+
+14:                                               ; preds = %7
+  %15 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %1, i32 noundef -1, ptr noundef nonnull %10, i32 noundef %3) #10
+  %16 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %17 = icmp slt i32 %16, 1
+  br i1 %17, label %23, label %18
+
+18:                                               ; preds = %14
+  %19 = shl nuw i32 %16, 1
+  %20 = zext i32 %19 to i64
+  %21 = tail call ptr @malloc(i64 noundef %20) #10
+  %22 = icmp eq ptr %21, null
+  br i1 %22, label %23, label %26
+
+23:                                               ; preds = %18, %14
+  %24 = phi i32 [ 22, %14 ], [ 12, %18 ]
+  %25 = tail call ptr @_errno() #10
+  store i32 %24, ptr %25, align 4
+  tail call void @free(ptr noundef nonnull %10) #10
+  br label %91
+
+26:                                               ; preds = %18
+  %27 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef nonnull %21, i32 noundef %16) #10
+  br label %28
+
+28:                                               ; preds = %32, %26
+  %29 = phi ptr [ %21, %26 ], [ %33, %32 ]
+  %30 = load i16, ptr %29, align 2
+  switch i16 %30, label %32 [
+    i16 0, label %34
+    i16 47, label %31
+  ]
+
+31:                                               ; preds = %28
+  store i16 92, ptr %29, align 2
+  br label %32
+
+32:                                               ; preds = %31, %28
+  %33 = getelementptr inbounds nuw i8, ptr %29, i64 2
+  br label %28
+
+34:                                               ; preds = %28
+  %35 = load i8, ptr %0, align 1
+  switch i8 %35, label %36 [
+    i8 47, label %51
+    i8 92, label %51
+    i8 0, label %40
+  ]
+
+36:                                               ; preds = %34
+  %37 = getelementptr inbounds nuw i8, ptr %0, i64 1
+  %38 = load i8, ptr %37, align 1
+  %39 = icmp eq i8 %38, 58
+  br i1 %39, label %51, label %40
+
+40:                                               ; preds = %36, %34
+  br label %41
+
+41:                                               ; preds = %40, %49
+  %42 = phi i64 [ 0, %40 ], [ %50, %49 ]
+  br label %43
+
+43:                                               ; preds = %41, %47
+  %44 = phi i64 [ %48, %47 ], [ %42, %41 ]
+  %45 = getelementptr inbounds nuw i8, ptr %1, i64 %44
+  %46 = load i8, ptr %45, align 1
+  switch i8 %46, label %47 [
+    i8 0, label %51
+    i8 47, label %49
+    i8 92, label %49
+  ]
+
+47:                                               ; preds = %43
+  %48 = add i64 %44, 1
+  br label %43
+
+49:                                               ; preds = %43, %43
+  %50 = add i64 %44, 1
+  br label %41
+
+51:                                               ; preds = %43, %36, %34, %34
+  %52 = phi i64 [ 0, %34 ], [ 0, %36 ], [ 0, %34 ], [ %42, %43 ]
+  %53 = tail call i64 @strlen(ptr noundef nonnull %0) #10
+  %54 = add i64 %53, 1
+  %55 = add i64 %54, %52
+  %56 = tail call ptr @malloc(i64 noundef %55) #10
+  %57 = icmp eq ptr %56, null
+  br i1 %57, label %81, label %58
+
+58:                                               ; preds = %51
+  %59 = tail call ptr @memcpy(ptr noundef nonnull %56, ptr noundef %1, i64 noundef %52) #10
+  %60 = getelementptr inbounds nuw i8, ptr %56, i64 %52
+  %61 = tail call ptr @memcpy(ptr noundef nonnull %60, ptr noundef nonnull %0, i64 noundef %54) #10
+  %62 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef nonnull %56, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %63 = icmp slt i32 %62, 1
+  br i1 %63, label %69, label %64
+
+64:                                               ; preds = %58
+  %65 = shl nuw i32 %62, 1
+  %66 = zext i32 %65 to i64
+  %67 = tail call ptr @malloc(i64 noundef %66) #10
+  %68 = icmp eq ptr %67, null
+  br i1 %68, label %69, label %72
+
+69:                                               ; preds = %64, %58
+  %70 = phi i32 [ 22, %58 ], [ 12, %64 ]
+  %71 = tail call ptr @_errno() #10
+  store i32 %70, ptr %71, align 4
+  tail call void @free(ptr noundef nonnull %56) #10
+  br label %81
+
+72:                                               ; preds = %64
+  %73 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef nonnull %56, i32 noundef -1, ptr noundef nonnull %67, i32 noundef %62) #10
+  tail call void @free(ptr noundef nonnull %56) #10
+  %74 = tail call i32 @GetFileAttributesW(ptr noundef nonnull %67) #10
+  tail call void @free(ptr noundef nonnull %67) #10
+  %75 = icmp ne i32 %74, -1
+  %76 = and i32 %74, 16
+  %77 = icmp ne i32 %76, 0
+  %78 = and i1 %75, %77
+  %79 = zext i1 %78 to i32
+  %80 = or disjoint i32 %79, 2
+  br label %81
+
+81:                                               ; preds = %51, %69, %72
+  %82 = phi i32 [ 2, %51 ], [ %80, %72 ], [ 2, %69 ]
+  %83 = tail call i8 @CreateSymbolicLinkW(ptr noundef nonnull %10, ptr noundef nonnull %21, i32 noundef %82) #10
+  %84 = icmp eq i8 %83, 0
+  br i1 %84, label %85, label %89
+
+85:                                               ; preds = %81
+  %86 = tail call i32 @GetLastError() #10
+  %87 = tail call fastcc i32 @errno_of_win32(i32 noundef %86) #12
+  %88 = tail call ptr @_errno() #10
+  store i32 %87, ptr %88, align 4
+  br label %89
+
+89:                                               ; preds = %85, %81
+  tail call void @free(ptr noundef nonnull %10) #10
+  tail call void @free(ptr noundef nonnull %21) #10
+  %90 = sext i1 %84 to i32
+  br label %91
+
+91:                                               ; preds = %12, %5, %23, %89
+  %92 = phi i32 [ %90, %89 ], [ -1, %23 ], [ -1, %5 ], [ -1, %12 ]
+  ret i32 %92
+}
+
+declare dso_local i8 @CreateSymbolicLinkW(ptr noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
 
 define dso_local ptr @opendir(ptr noundef %0) local_unnamed_addr #0 {
   %2 = alloca %struct.ucrt_stat64, align 8
@@ -1430,8 +1880,6 @@ define dso_local range(i32 -1, 1) i32 @clock_gettime(i32 noundef %0, ptr noundef
   ret i32 %55
 }
 
-declare dso_local void @GetSystemTimePreciseAsFileTime(ptr noundef) local_unnamed_addr #1
-
 declare dso_local i32 @GetProcessTimes(ptr noundef, ptr noundef, ptr noundef, ptr noundef, ptr noundef) local_unnamed_addr #1
 
 declare dso_local ptr @GetCurrentProcess() local_unnamed_addr #1
@@ -1644,7 +2092,7 @@ define dso_local ptr @dlopen(ptr noundef %0, i32 noundef %1) local_unnamed_addr 
 
 4:                                                ; preds = %2
   %5 = tail call ptr @GetModuleHandleW(ptr noundef null) #10
-  br label %24
+  br label %54
 
 6:                                                ; preds = %2
   %7 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef nonnull %0, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
@@ -1663,31 +2111,86 @@ define dso_local ptr @dlopen(ptr noundef %0, i32 noundef %1) local_unnamed_addr 
   %16 = tail call ptr @_errno() #10
   store i32 %15, ptr %16, align 4
   store i32 87, ptr @dl_last_error, align 4
-  br label %24
+  br label %54
 
 17:                                               ; preds = %9
   %18 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef nonnull %0, i32 noundef -1, ptr noundef nonnull %12, i32 noundef %7) #10
-  %19 = tail call ptr @LoadLibraryW(ptr noundef nonnull %12) #10
-  %20 = icmp eq ptr %19, null
-  br i1 %20, label %21, label %23
+  %19 = load i8, ptr %0, align 1
+  %20 = icmp eq i8 %19, 0
+  br i1 %20, label %37, label %21
 
 21:                                               ; preds = %17
-  %22 = tail call i32 @GetLastError() #10
-  store i32 %22, ptr @dl_last_error, align 4
-  br label %23
+  %22 = getelementptr inbounds nuw i8, ptr %0, i64 1
+  %23 = load i8, ptr %22, align 1
+  %24 = icmp eq i8 %23, 58
+  br i1 %24, label %25, label %31
 
-23:                                               ; preds = %21, %17
+25:                                               ; preds = %21
+  %26 = getelementptr inbounds nuw i8, ptr %0, i64 2
+  %27 = load i8, ptr %26, align 1
+  %28 = icmp eq i8 %27, 47
+  %29 = icmp eq i8 %27, 92
+  %30 = or i1 %28, %29
+  br label %31
+
+31:                                               ; preds = %25, %21
+  %32 = phi i1 [ false, %21 ], [ %30, %25 ]
+  switch i8 %19, label %37 [
+    i8 47, label %33
+    i8 92, label %33
+  ]
+
+33:                                               ; preds = %31, %31
+  %34 = icmp eq i8 %23, 47
+  %35 = icmp eq i8 %23, 92
+  %36 = or i1 %34, %35
+  br label %37
+
+37:                                               ; preds = %17, %33, %31
+  %38 = phi i1 [ %32, %31 ], [ %32, %33 ], [ false, %17 ]
+  %39 = phi i1 [ false, %31 ], [ %36, %33 ], [ false, %17 ]
+  %40 = or i1 %38, %39
+  br i1 %40, label %41, label %47
+
+41:                                               ; preds = %37, %45
+  %42 = phi ptr [ %46, %45 ], [ %12, %37 ]
+  %43 = load i16, ptr %42, align 2
+  switch i16 %43, label %45 [
+    i16 0, label %47
+    i16 47, label %44
+  ]
+
+44:                                               ; preds = %41
+  store i16 92, ptr %42, align 2
+  br label %45
+
+45:                                               ; preds = %44, %41
+  %46 = getelementptr inbounds nuw i8, ptr %42, i64 2
+  br label %41
+
+47:                                               ; preds = %41, %37
+  %48 = phi i32 [ 0, %37 ], [ 8, %41 ]
+  %49 = tail call ptr @LoadLibraryExW(ptr noundef nonnull %12, ptr noundef null, i32 noundef %48) #10
+  %50 = icmp eq ptr %49, null
+  br i1 %50, label %51, label %53
+
+51:                                               ; preds = %47
+  %52 = tail call i32 @GetLastError() #10
+  store i32 %52, ptr @dl_last_error, align 4
+  br label %53
+
+53:                                               ; preds = %51, %47
   tail call void @free(ptr noundef nonnull %12) #10
-  br label %24
+  br label %54
 
-24:                                               ; preds = %14, %23, %4
-  %25 = phi ptr [ %5, %4 ], [ %19, %23 ], [ null, %14 ]
-  ret ptr %25
+54:                                               ; preds = %14, %53, %4
+  %55 = phi ptr [ %5, %4 ], [ %49, %53 ], [ null, %14 ]
+  ret ptr %55
 }
 
 declare dso_local ptr @GetModuleHandleW(ptr noundef) local_unnamed_addr #1
 
-declare dso_local ptr @LoadLibraryW(ptr noundef) local_unnamed_addr #1
+declare dso_local ptr @LoadLibraryExW(ptr noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
 
 define dso_local ptr @dlsym(ptr noundef %0, ptr noundef %1) local_unnamed_addr #0 {
   %3 = tail call ptr @GetProcAddress(ptr noundef %0, ptr noundef %1) #10
@@ -2062,9 +2565,9 @@ declare dso_local i32 @SetConsoleOutputCP(i32 noundef) local_unnamed_addr #1
 
 declare dso_local i32 @SetConsoleCP(i32 noundef) local_unnamed_addr #1
 
-declare dso_local ptr @memset(ptr noundef, i32 noundef, i64 noundef) local_unnamed_addr #1
-
 declare dso_local i32 @MultiByteToWideChar(i32 noundef, i32 noundef, ptr noundef, i32 noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
+
+declare dso_local i32 @GetFileAttributesW(ptr noundef) local_unnamed_addr #1
 
 declare dso_local ptr @CreateWaitableTimerExW(ptr noundef, ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
 
