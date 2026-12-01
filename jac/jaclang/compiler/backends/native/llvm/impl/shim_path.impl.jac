@@ -11,7 +11,9 @@ impl placed_shim_path -> str {
 
 impl llvm_host -> str {
     import platform;
-    system = {"linux": "linux", "darwin": "macos"}.get(sys.platform, sys.platform);
+    system = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(
+        sys.platform, sys.platform
+    );
     machine = platform.machine().lower();
     machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine);
     return f"{system}-{machine}";

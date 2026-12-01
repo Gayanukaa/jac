@@ -5,6 +5,8 @@ impl platform_triple(system: str = "", machine: str = "") -> (tuple[str, str] | 
         plat = "linux";
     } elif os_name == "darwin" {
         plat = "macos";
+    } elif os_name == "windows" {
+        plat = "windows";
     } else {
         return None;
     }
@@ -231,7 +233,30 @@ impl update_self(release: str, current: str, verbose: bool) -> int {
             return 1;
         }
         os.chmod(str(tmp), mode);
-        os.replace(str(tmp), str(target));
+        if plat == "windows" {
+            aside = target.with_name(f"{target.name}.old");
+            try {
+                aside.unlink(missing_ok=True);
+                os.replace(str(target), str(aside));
+            } except OSError as e {
+                console.error(
+                    f"Could not move the running {target.name} aside: {e}",
+                    hint="Close other jac processes and retry."
+                );
+                return 1;
+            }
+            try {
+                os.replace(str(tmp), str(target));
+            } except OSError {
+                os.replace(str(aside), str(target));
+                raise;
+            }
+            try {
+                aside.unlink();
+            } except OSError {}
+        } else {
+            os.replace(str(tmp), str(target));
+        }
     } finally {
         shutil.rmtree(stage, ignore_errors=True);
     }

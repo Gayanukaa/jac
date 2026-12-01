@@ -51,3 +51,27 @@ test "a host without a pinned LLVM is a blocker that names the pin" {
         assert "win32-amd64" in why and "linux-x86_64" in why , why;
     }
 }
+
+test "a Windows host names its LLVM slice and shim like the release target" {
+    import platform;
+    import sys;
+    import from jaclang.compiler.target_spec { target_spec }
+    hosts = {
+        ("win32", "AMD64"): "windows-x86_64",
+        ("win32", "ARM64"): "windows-aarch64",
+        ("linux", "x86_64"): "linux-x86_64",
+        ("darwin", "arm64"): "macos-aarch64"
+    };
+    for ((plat, machine), want) in hosts.items() {
+        with patch.object(sys, "platform", plat), patch.object(
+            platform, "machine", return_value=machine
+        ) {
+            assert shim_path.llvm_host() == want , (plat, machine);
+        }
+    }
+    win = target_spec("windows-x86_64");
+    with patch.object(shim_path.os, "name", "nt") {
+        name = shim_path.shim_name();
+    }
+    assert name == f"{win.shared_prefix}jacllvm{win.shared_suffix}" , name;
+}
