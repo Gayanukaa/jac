@@ -6,7 +6,7 @@ Python, uv, or pip** at install or runtime. Both halves are Jac:
 
 | Piece | Where | Tier |
 |---|---|---|
-| Launcher stub (`launcher.jac`) | this directory | native (`jac build --as native` / `nacompile`) |
+| Launcher stub (`launcher.jac`) | this directory | native (`jac build --native`) |
 | Fused-runtime library | `jaclang/dist/fused/` | native, shipped in the payload |
 | Payload tool (fetch, stage, precompile, pack) | `jaclang/dist/payload/` | Python tier, run on the prebuilt CPython |
 | Bootstrap seeds (`fetch_pbs.zig`, `fetch_typeshed.zig`, `fetch_llvm.zig`), `pins.json` | `bootstrap/` | Zig + the pin files |

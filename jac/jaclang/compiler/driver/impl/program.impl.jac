@@ -555,7 +555,7 @@ impl JacProgram.parse_source(
             raise ValueError(
                 f"{file_path}: the .na.jac marker was retired in 0.35 -- rename "
                 "the file to .jac; native placement is inferred (or forced by "
-                "'jac build --native' / 'jac build --as native'). See 'jac guide "
+                "'jac build --native'). See 'jac guide "
                 "reference/language/native-pathway'."
             );
         }
