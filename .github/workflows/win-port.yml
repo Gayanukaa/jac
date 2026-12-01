@@ -1,0 +1,437 @@
+name: Windows port (fork)
+
+# Fork-only windows-x86_64 probes; the owner guard keeps upstream inert.
+
+on:
+  push:
+    branches: [fix/native-windows-prep, 'win/**']
+  workflow_dispatch:
+
+concurrency:
+  group: win-port-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Copy of ci.yml dev-kit (without its `changes` dependency).
+  dev-kit:
+    if: github.repository_owner == 'Gayanukaa'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pin the cache home
+        run: echo "XDG_CACHE_HOME=$RUNNER_TEMP/.cache" >> "$GITHUB_ENV"
+
+      - name: Fingerprint immutable build inputs
+        id: inputs
+        run: bash scripts/ci_cache_keys.sh >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiled compiler modules
+        id: dev-modules-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/.cache/jac/jir/modules
+          key: jac-dev-modules-c${{ steps.inputs.outputs.compiler }}
+
+      - name: Build the dev jac binary (cached)
+        uses: ./.github/actions/setup-jac
+        with:
+          need-build-inputs: "true"
+          bytecode-kit: "true"
+          dev: "true"
+
+      - name: Set up Zig 0.16.0
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+          use-cache: false
+
+      - name: Ensure the LLVMPY shim is present
+        working-directory: jac
+        run: |
+          set -euo pipefail
+          if ls jaclang/compiler/backends/native/llvm/libjacllvm.* >/dev/null 2>&1; then
+            exit 0
+          fi
+          zig build fetch-llvm --summary all
+          zig build jacllvm --summary all
+
+      - name: Restore the dev vendored runtimes
+        id: dev-assets-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            jac/jaclang/client/_bun
+            jac/.pbs-build/linux-x86_64/musl/lib
+            jac/.pbs-build/linux-aarch64/musl/lib
+            jac/.pbs-build/wasm32/libc
+          key: dev-assets-v1-${{ runner.os }}-${{ runner.arch }}-zig0.16.0-${{ steps.inputs.outputs.devassets }}
+
+      - name: Materialize typeshed, bun + vendored runtimes
+        working-directory: jac
+        env:
+          ASSETS_HIT: ${{ steps.dev-assets-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          [ -d jaclang/vendor/typeshed/stdlib ] || zig build fetch-typeshed --summary all
+          if [ "$ASSETS_HIT" != "true" ]; then
+            zig build fetch-bun --summary all
+            zig build vendor-musl --summary all
+            zig build vendor-musl-linux-aarch64 --summary all
+            zig build vendor-wasm-libc --summary all
+          fi
+
+      - name: Restore the dev stub catalog
+        id: dev-stubcat-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/.cache/jac/jir/stubcat
+          key: dev-stubcat-v2-${{ runner.os }}-${{ runner.arch }}-c${{ steps.inputs.outputs.compiler }}-${{ hashFiles('jac/jaclang/vendor/typeshed/PIN') }}
+
+      - name: Build the stub catalog
+        if: steps.dev-stubcat-cache.outputs.cache-hit != 'true' || steps.dev-modules-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          export PATH="$GITHUB_WORKSPACE/jac/zig-out/bin:$PATH"
+          jac native build stubcat
+          ls "$XDG_CACHE_HOME/jac/jir/stubcat"/*.bin
+
+      - name: Save the dev stub catalog
+        if: steps.dev-stubcat-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/.cache/jac/jir/stubcat
+          key: dev-stubcat-v2-${{ runner.os }}-${{ runner.arch }}-c${{ steps.inputs.outputs.compiler }}-${{ hashFiles('jac/jaclang/vendor/typeshed/PIN') }}
+
+      - name: Upload the dev kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: jac-dev-kit
+          path: |
+            jac/zig-out/bin/jac
+            jac/jaclang/vendor/typeshed/stdlib
+            jac/jaclang/compiler/backends/native/llvm/libjacllvm.*
+            jac/jaclang/client/_bun
+            jac/.pbs-build/linux-x86_64/python/build/lib
+            jac/.pbs-build/linux-x86_64/musl/lib
+            jac/.pbs-build/linux-aarch64/musl/lib
+            jac/.pbs-build/wasm32/libc
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload the dev stub catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: jac-dev-stubcat
+          path: ${{ runner.temp }}/.cache/jac/jir/stubcat
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Save the compiled compiler modules
+        if: steps.dev-modules-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/.cache/jac/jir/modules
+          key: jac-dev-modules-c${{ steps.inputs.outputs.compiler }}
+
+      - name: Upload the compiled compiler modules
+        uses: actions/upload-artifact@v4
+        with:
+          name: jac-dev-modules
+          path: ${{ runner.temp }}/.cache/jac/jir/modules
+          retention-days: 1
+          if-no-files-found: error
+
+  # Copy of ci.yml dev-precompile; jac-kit (dev: true) requires its bundle.
+  dev-precompile:
+    if: github.repository_owner == 'Gayanukaa'
+    runs-on: ubuntu-24.04
+    needs: dev-kit
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pin the cache home
+        run: echo "XDG_CACHE_HOME=$RUNNER_TEMP/.cache" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: jac-dev-kit
+          path: jac
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: jac-dev-stubcat
+          path: ${{ runner.temp }}/.cache/jac/jir/stubcat
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: jac-dev-modules
+          path: ${{ runner.temp }}/.cache/jac/jir/modules
+
+      - name: Fingerprint immutable build inputs
+        id: inputs
+        run: bash scripts/ci_cache_keys.sh >> "$GITHUB_OUTPUT"
+
+      - name: Restore this leg's precompile bundle
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: jac/jaclang/_precompiled
+          key: jac-dev-precompiled-s${{ matrix.shard }}of3-c${{ steps.inputs.outputs.compiler }}-${{ steps.inputs.outputs.payload }}
+          restore-keys: |
+            jac-dev-precompiled-s${{ matrix.shard }}of3-c${{ steps.inputs.outputs.compiler }}-
+
+      - name: Precompile this leg's share of the checkout
+        env:
+          JAC_PRECOMPILE_JOBS: "4"
+          JAC_PRECOMPILE_SHARD: ${{ matrix.shard }}/3
+        run: |
+          set -euo pipefail
+          chmod +x jac/zig-out/bin/jac
+          export PATH="$GITHUB_WORKSPACE/jac/zig-out/bin:$PATH"
+          jac precompile ./jac
+          DIR="$(find jac/jaclang/_precompiled -maxdepth 1 -type d -name 'cpython-*' | head -1)"
+          [ -n "$DIR" ] || { echo "::error::no jac/jaclang/_precompiled/cpython-<ver> tree"; exit 1; }
+          UNITS="$(find "$DIR" -name '*.jir' | wc -l | tr -d ' ')"
+          [ "$UNITS" -ge 130 ] || { echo "::error::precompile leg has only $UNITS units"; exit 1; }
+          rm -f jac/jaclang/_precompiled/PRECOMPILE_RESULT.json
+          echo "precompile leg ${{ matrix.shard }}/3: $UNITS units in $DIR"
+
+      - name: Save this leg's precompile bundle
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: jac/jaclang/_precompiled
+          key: jac-dev-precompiled-s${{ matrix.shard }}of3-c${{ steps.inputs.outputs.compiler }}-${{ steps.inputs.outputs.payload }}
+
+      - name: Upload this leg's precompile bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: jac-dev-precompiled-${{ matrix.shard }}
+          path: jac/jaclang/_precompiled
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  linux-checks:
+    if: github.repository_owner == 'Gayanukaa'
+    needs: [dev-kit, dev-precompile]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/jac-kit
+        with:
+          dev: "true"
+      # Same tools as ci.yml's native lanes (.github/ci/lanes.json).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: "0.16.0"
+          use-cache: false
+
+      - name: List files changed vs origin/main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin main
+          BASE="$(git merge-base origin/main HEAD)"
+          git diff --name-only --diff-filter=ACMR "$BASE" HEAD -- '*.jac' > "$RUNNER_TEMP/changed-jac.txt"
+          cat "$RUNNER_TEMP/changed-jac.txt"
+
+      - name: jac fmt --check --lintfix on changed .jac files
+        run: |
+          set -euo pipefail
+          FILES="$(grep -vE '(/fixtures/|^scripts/|/passes/native/llvm/|_err\.jac$)' "$RUNNER_TEMP/changed-jac.txt" || true)"
+          if [ -z "$FILES" ]; then
+            echo "No formattable .jac files changed."
+            exit 0
+          fi
+          printf '%s\n' "$FILES" | tr '\n' '\0' | xargs -0 jac fmt --check --lintfix
+
+      - name: jac test (Windows-port set + changed tests)
+        working-directory: jac
+        env:
+          JAC_TEST_JOBS: "4"
+          JAC_TEST_STRICT: "1"
+        run: |
+          set -euo pipefail
+          N=tests/compiler/backends/native
+          FILES=(
+            "$N/test_native_target_names.jac" "$N/test_lld_link.jac"
+            "$N/test_shared_lib.jac" "$N/test_native_variant_allowlist.jac"
+          )
+          while IFS= read -r f; do
+            case "$f" in
+              jac/*/fixtures/*) ;;
+              jac/*/test_*.jac) FILES+=("${f#jac/}") ;;
+            esac
+          done < "$RUNNER_TEMP/changed-jac.txt"
+          mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | sort -u)
+          printf 'test file: %s\n' "${FILES[@]}"
+          HOME="$(mktemp -d)"
+          export HOME
+          jac test "${FILES[@]}"
+
+  pe-build:
+    if: github.repository_owner == 'Gayanukaa'
+    needs: [dev-kit, dev-precompile]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/jac-kit
+        with:
+          dev: "true"
+
+      # probes/jac.toml is its own project whose [dev] names this checkout.
+      - name: Cross-build the hello exe and the probe dll
+        working-directory: .github/win-port/probes
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pe"
+          jac build hello.jac --native --target-triple windows-x86_64 -o hello.exe
+          jac build probelib.jac --native --lib --target-triple windows-x86_64 -o probelib.dll
+          cp hello.exe probelib.dll "$RUNNER_TEMP/pe/"
+
+      # Same invocation as jac/build.zig's stub step, plus the target.
+      - name: Cross-build the launcher stub
+        working-directory: jac/launcher
+        run: |
+          set -euo pipefail
+          jac build --native launcher.jac --target-triple windows-x86_64 -o jac-stub.exe
+          cp jac-stub.exe "$RUNNER_TEMP/pe/"
+          file "$RUNNER_TEMP"/pe/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-port-pe
+          path: ${{ runner.temp }}/pe
+          retention-days: 7
+          if-no-files-found: error
+
+  pe-run:
+    if: github.repository_owner == 'Gayanukaa'
+    needs: pe-build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Each line: <dll> TAB <name>; a name the DLL does not export fails too.
+      CHECK_IMPORTS: |
+        import ctypes, os, sys
+        ok = {"ucrtbase.dll", "kernel32.dll"}
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetProcAddress.restype = ctypes.c_void_p
+        k32.GetProcAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        bad = 0
+        for path in sys.argv[1:]:
+            pe = os.path.basename(path).removesuffix(".imports")
+            rows = [l.split("\t") for l in open(path).read().splitlines() if l]
+            for dll in sorted({d.lower() for d, _ in rows}):
+                if dll not in ok and not dll.startswith("api-ms-win-crt-"):
+                    print(f"{pe}: DLL outside the allow list: {dll}")
+                    bad += 1
+            for dll, name in rows:
+                try:
+                    h = ctypes.WinDLL(dll)._handle
+                except OSError:
+                    print(f"{pe}: cannot load {dll}, needs {dll}!{name}")
+                    bad += 1
+                    continue
+                if not k32.GetProcAddress(h, name.encode()):
+                    print(f"{pe}: missing {dll}!{name}")
+                    bad += 1
+        print(f"import check: {bad} problem(s)")
+        sys.exit(1 if bad else 0)
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-port-pe
+          path: pe
+
+      - name: Run hello.exe
+        working-directory: pe
+        run: |
+          set -euo pipefail
+          out="$(./hello.exe | tr -d '\r')"
+          printf '%s\n' "$out"
+          grep -qx 'hello from jac on windows' <<<"$out"
+          grep -qx 'sum = 10' <<<"$out"
+
+      - name: Load probelib.dll through ctypes
+        working-directory: pe
+        run: |
+          python -I - probelib.dll <<'EOF'
+          import ctypes, os, sys
+          lib = ctypes.CDLL(os.path.abspath(sys.argv[1]))
+          lib.jadd.restype = ctypes.c_int64
+          lib.jadd.argtypes = [ctypes.c_int64, ctypes.c_int64]
+          assert lib.jadd(2, 3) == 5, "jadd"
+          lib.name_length.restype = ctypes.c_int64
+          lib.name_length.argtypes = [ctypes.c_char_p]
+          assert lib.name_length(b"hello") == 5, "name_length"
+          lib.greet.restype = ctypes.c_void_p
+          lib.greet.argtypes = [ctypes.c_char_p]
+          p = lib.greet(b"jac")
+          got = ctypes.string_at(p)
+          assert got == b"hi jac", got
+          lib.jac_release.argtypes = [ctypes.c_void_p]
+          lib.jac_release(p)
+          print("ctypes: jadd, name_length, greet ok")
+          EOF
+
+      - name: List PE imports
+        working-directory: pe
+        run: |
+          set -euo pipefail
+          OBJDUMP="$(command -v llvm-objdump || echo "/c/Program Files/LLVM/bin/llvm-objdump.exe")"
+          "$OBJDUMP" --version | head -3
+          for f in *.exe *.dll; do
+            "$OBJDUMP" -p "$f" | awk '
+              /DLL Name:/ { dll = $NF; next }
+              dll != "" && NF == 0 { dll = ""; next }
+              dll != "" && /Hint\/Ord/ { next }
+              dll != "" { print dll "\t" $NF }' > "$f.imports"
+            echo "== $f: $(wc -l < "$f.imports") imports"
+            cut -f1 "$f.imports" | sort | uniq -c
+          done
+
+      - name: Check hello.exe and probelib.dll imports
+        working-directory: pe
+        run: python -I -c "$CHECK_IMPORTS" hello.exe.imports probelib.dll.imports
+
+      # Expected to fail until M2 adds the missing floor names.
+      - name: Check jac-stub.exe imports
+        continue-on-error: true
+        working-directory: pe
+        run: python -I -c "$CHECK_IMPORTS" jac-stub.exe.imports
+
+  # Phase 0 bootstrap signal (jac-windows-port skill, section 5).
+  win-bootstrap:
+    if: github.repository_owner == 'Gayanukaa'
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Set up Zig 0.16.0
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+          use-cache: false
+      - name: Bootstrap unit tests (zig build test)
+        working-directory: jac
+        shell: bash
+        run: zig build test --summary all
