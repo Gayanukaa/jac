@@ -297,7 +297,7 @@ The commands you'll use every day:
 | `jac run --dev` | Live dev loop with hot reload |
 | `jac run` | Serve your program: REST API, auth, Swagger docs, frontend |
 | `jac build` | Type-check the whole project and emit a sealed app bundle |
-| `jac build --as native` | Compile to a standalone, zero-dependency executable |
+| `jac build main.jac --native` | Compile to a standalone, zero-dependency executable |
 | `jac install` / `jac x` | Manage PyPI + npm deps / run any installed CLI tool |
 | `jac check` / `jac fmt` / `jac test` | Type-check, format, test |
 | `jac mcp` / `jac guide` | MCP server for coding agents, curated docs |
@@ -309,7 +309,7 @@ One language, one skill your agent loads, every kind of software. Each row is on
 | What you're building | The command | Guide |
 |---|---|---|
 | Script / CLI tool | `jac run app.jac` | [CLI & native](https://www.jaclang.org/docs/latest/build/cli-and-native) |
-| Zero-dependency native executable | `jac build --as native` | [CLI & native](https://www.jaclang.org/docs/latest/build/cli-and-native) |
+| Zero-dependency native executable | `jac build app.jac --native` | [CLI & native](https://www.jaclang.org/docs/latest/build/cli-and-native) |
 | Single-file app bundle (`.jab`) | `jac build` | [CLI reference](https://www.jaclang.org/docs/latest/reference/cli/#jac-build) |
 | Self-contained app executable | `jac build --as binary` | [CLI reference](https://www.jaclang.org/docs/latest/reference/cli/#jac-build) |
 | REST API (+ Swagger, auth, persistence) | `jac run api.jac` | [Backend APIs](https://www.jaclang.org/docs/latest/build/backend-apis) |
@@ -320,7 +320,7 @@ One language, one skill your agent loads, every kind of software. Each row is on
 | AI agents & LLM apps | `by llm()` | [AI agents](https://www.jaclang.org/docs/latest/build/ai-agents) |
 | Python package (PyPI wheel) | `jac build --as wheel` | [Libraries](https://www.jaclang.org/docs/latest/build/libraries) |
 | npm package | `jac build --as npm` | [Libraries](https://www.jaclang.org/docs/latest/build/libraries) |
-| C-ABI shared library (`.so`/`.dylib`/`.dll`) | `jac nacompile lib.na.jac --shared` | [Libraries](https://www.jaclang.org/docs/latest/build/libraries) |
+| C-ABI shared library (`.so`/`.dylib`/`.dll`) | `jac build lib.jac --native --lib` | [Libraries](https://www.jaclang.org/docs/latest/build/libraries) |
 | WebAssembly in the browser | `jac build` in a `web-static` project | [Native pathway](https://www.jaclang.org/docs/latest/reference/language/native-pathway) |
 | Kubernetes deployment | `jac scale deploy` | [Deploy & scale](https://www.jaclang.org/docs/latest/reference/plugins/jac-scale) |
 

@@ -259,9 +259,10 @@ impl _build_app(
     if builds_native {
         import from jaclang.cli.commands.native_build { native_build }
         if not entry_path or not os.path.isfile(entry_path) {
+            lib_flag = " --lib" if plan_flags.get("lib", False) else "";
             console.error(
                 f"No entry file for app '{app.name}'.",
-                hint="Set the app's entry-point, or pass one: jac build main.jac --as native"
+                hint=f"Set the app's entry-point, or pass one: jac build main.jac --native{lib_flag}"
             );
             return 1;
         }
