@@ -91,7 +91,9 @@ while ($true) {
         $s = $c.GetStream()
         $r = New-Object IO.StreamReader ($s, [Text.Encoding]::ASCII, $false, 1)
         $req = $r.ReadLine()
-        while ($r.ReadLine()) { }
+        while ($h = $r.ReadLine()) {
+            if ($h -match '^Authorization:') { [IO.File]::AppendAllText("$Root\auth-seen.txt", "$req`n") }
+        }
         $rel = (($req -split ' ')[1] -split '\?')[0].TrimStart('/') -replace '/', '\'
         $file = Join-Path $Root $rel
         $reset = $false
@@ -146,8 +148,9 @@ $envs = @{
     JAC_INSTALL_API_URL = "$base/api"
     JAC_INSTALL_DOWNLOAD_URL = "$base/download"
     JAC_INSTALL_PATH_KEY = $testKey
-    GITHUB_TOKEN = $null
+    GITHUB_TOKEN = 'not-a-real-token'
     GH_TOKEN = $null
+    JAC_INSTALL_REPO = $null
     GITHUB_PATH = $null
     JAC_CACHE_HOME = $null
 }
@@ -174,6 +177,13 @@ try {
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match '-Version V') "$sh -Help exits 0"
         $r = Invoke-Shell $sh @('-File', $installer, '-Bogus')
         Assert-Jac ($r.Code -ne 0) "$sh unknown option exits non-zero"
+        [Environment]::SetEnvironmentVariable('JAC_INSTALL_REPO', 'someone/jac-fork')
+        $r = Invoke-Shell $sh @('-File', $installer, '-Help')
+        Assert-Jac ($r.Out -match 'someone/jac-fork/main/scripts/install.ps1') "$sh JAC_INSTALL_REPO names the fork"
+        [Environment]::SetEnvironmentVariable('JAC_INSTALL_REPO', 'not a repo')
+        $r = Invoke-Shell $sh @('-File', $installer)
+        [Environment]::SetEnvironmentVariable('JAC_INSTALL_REPO', $null)
+        Assert-Jac ($r.Code -ne 0 -and $r.Out -match 'JAC_INSTALL_REPO must be owner/name') "$sh bad JAC_INSTALL_REPO fails"
 
         $r = Invoke-Shell $sh @('-File', $installer)
         Assert-Jac ($r.Code -eq 0) "$sh -File install exits 0"
@@ -237,6 +247,7 @@ try {
         Assert-Jac (@(Get-TestPathEntry | Where-Object { $_ -eq $dir }).Count -eq 0) "$sh uninstall removed PATH entry"
         $r = Invoke-Shell $sh @('-File', $installer, '-Uninstall')
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'No Jac installation found') "$sh second uninstall is a no-op"
+        Assert-Jac (-not (Test-Path -LiteralPath "$mirror\auth-seen.txt")) "$sh GITHUB_TOKEN never sent to the mirror"
     }
 } finally {
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }

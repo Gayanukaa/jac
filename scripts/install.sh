@@ -20,8 +20,16 @@
 
 set -euo pipefail
 
-REPO="jaseci-labs/jaseci"
-GITHUB_API="https://api.github.com/repos/${REPO}"
+# Overrides: a fork's releases (REPO) or a mirror standing in for GitHub (URLs).
+REPO="${JAC_INSTALL_REPO:-jaseci-labs/jaseci}"
+if [[ ! "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+    printf "\033[0;31m[jac]\033[0m %s\n" "JAC_INSTALL_REPO must be owner/name, got: ${REPO}" >&2
+    exit 1
+fi
+GITHUB_API="${JAC_INSTALL_API_URL:-https://api.github.com/repos/${REPO}}"
+GITHUB_API="${GITHUB_API%/}"
+DOWNLOAD_BASE="${JAC_INSTALL_DOWNLOAD_URL:-https://github.com/${REPO}/releases/download}"
+DOWNLOAD_BASE="${DOWNLOAD_BASE%/}"
 INSTALL_DIR="${HOME}/.local/bin"
 INSTALL_MARKER=".jac-install"
 INSTALL_MARKER_VALUE="installed-by-jaseci-labs-install-script"
@@ -64,7 +72,8 @@ need_cmd() {
 # unauthenticated calls share a per-IP rate limit that CI runners exhaust.
 api_curl() {
     local token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-    if [[ -n "$token" ]]; then
+    # Only GitHub gets the token, so a mirror override cannot collect it.
+    if [[ -n "$token" && "$GITHUB_API" == https://api.github.com/* ]]; then
         curl -fsSL -H "Authorization: Bearer ${token}" "$@"
     else
         curl -fsSL "$@"
@@ -81,13 +90,17 @@ Downloads the self-contained native 'jac' binary (bundled runtime; no Python,
 pip, or uv needed) and puts it on your PATH.
 
 USAGE:
-    curl -fsSL https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/${REPO}/main/scripts/install.sh | bash
     curl -fsSL ... | bash -s -- [OPTIONS]
 
 OPTIONS:
     --version V   Install a specific release version (e.g., 2.3.1)
     --uninstall   Remove Jac installation
     --help        Print this help message
+
+ENVIRONMENT:
+    JAC_INSTALL_REPO   Install from owner/name's releases (default jaseci-labs/jaseci)
+    GITHUB_TOKEN       Authenticates GitHub API calls (GH_TOKEN also works)
 
 EXAMPLES:
     # Latest jac binary
@@ -139,7 +152,7 @@ parse_args() {
                     err "--version requires a version argument (e.g., --version 2.3.1)"
                     exit 1
                 fi
-                VERSION="$2"
+                VERSION="${2#v}"
                 shift 2
                 ;;
             --uninstall)
@@ -351,7 +364,7 @@ install_binary() {
     # 404 and a list of guesses.
     require_platform_asset "$asset"
 
-    local download_url="https://github.com/${REPO}/releases/download/v${VERSION}/${asset}"
+    local download_url="${DOWNLOAD_BASE}/v${VERSION}/${asset}"
     local checksum_url="${download_url}.sha256"
 
     # Create install directory

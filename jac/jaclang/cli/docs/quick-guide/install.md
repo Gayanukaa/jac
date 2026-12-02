@@ -35,6 +35,28 @@ curl -fsSL https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/ins
 | `--version V` | Install a specific release version |
 | `--uninstall` | Remove Jac |
 
+| Environment variable | Description |
+|------|-------------|
+| `JAC_INSTALL_REPO` | Install from another `owner/name` repository's releases, such as a fork (default `jaseci-labs/jaseci`) |
+| `GITHUB_TOKEN` / `GH_TOKEN` | Authenticate the GitHub API calls, which avoids the shared rate limit on CI runners. Sent only to `api.github.com` |
+
+### Windows
+
+On Windows (x64), install from PowerShell. Windows PowerShell 5.1, built into Windows, and PowerShell 7 both work:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1 | iex"
+```
+
+This puts `jac.exe` in `%LOCALAPPDATA%\Programs\jac\bin` and adds that folder to your user PATH. Pass options through a script block:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1))) -Version 0.40.3
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1))) -Uninstall
+```
+
+The same environment variables apply.
+
 ### Upgrading
 
 Re-run the install command to upgrade to the latest version. The installer replaces the binary in place.

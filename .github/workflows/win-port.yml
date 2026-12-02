@@ -223,6 +223,19 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  install-sh:
+    if: github.repository_owner == 'Gayanukaa'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: scripts/test_install_sh.sh against a 127.0.0.1 mirror
+        run: bash scripts/test_install_sh.sh
+
   linux-checks:
     if: github.repository_owner == 'Gayanukaa'
     needs: [dev-kit, dev-precompile]
