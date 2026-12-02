@@ -109,8 +109,8 @@ detect_platform() {
         Linux*)  OS="linux" ;;
         Darwin*) OS="macos" ;;
         MINGW* | MSYS* | CYGWIN*)
-            err "Windows detected. Windows support via PowerShell is coming soon."
-            err "For now, please use WSL2 and re-run this installer inside it."
+            err "Windows detected. Install with PowerShell instead:"
+            err "  powershell -ExecutionPolicy ByPass -c \"irm https://raw.githubusercontent.com/${REPO}/main/scripts/install.ps1 | iex\""
             exit 1
             ;;
         *)
