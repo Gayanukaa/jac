@@ -1264,7 +1264,8 @@ like this:
   external, and the IR imports only ucrtbase. Their full license texts are in
   `win_clib_licenses.txt` beside the IR.
 - `compression.zstd`: `win_zstd.ll` carries the decompressor only. A compressor
-  call fails the link with a clear error.
+  call fails the link with a clear error. Its BSD license text is in
+  `win_clib_licenses.txt` too.
 - `secrets`, `uuid`: `_csprng_native.windows.jac` reads ucrtbase `rand_s`
   in place of OpenSSL `RAND_bytes`.
 - `sqlite3`: imports bind to the system `winsqlite3.dll` (Windows 10 and
