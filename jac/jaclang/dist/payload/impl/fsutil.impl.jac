@@ -274,7 +274,7 @@ impl run_child(argv: list[str], env: dict[str, str] | None, allow_fail: bool) ->
 
 impl strip_best_effort(path: str, args: list[str] | None = None) {
     before = file_size_or_zero(path);
-    if before == 0 {
+    if before == 0 or sys.platform == "win32" {
         return;
     }
 

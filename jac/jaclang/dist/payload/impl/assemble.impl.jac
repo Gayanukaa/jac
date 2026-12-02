@@ -70,6 +70,10 @@ impl resolve_python(python_dir: str) -> str {
     if file_exists(p2) {
         return p2;
     }
+    p3 = os.path.join(python_dir, "install", "python.exe");
+    if file_exists(p3) {
+        return p3;
+    }
     raise PayloadDie(f"mkpayload: no python at {python_dir}/install/bin");
 }
 
@@ -291,6 +295,13 @@ impl precompile_env(python_dir: str, site: str) -> dict[str, str] {
     make_dirs(scratch_home);
     env["HOME"] = scratch_home;
     env["PATH"] = "/usr/bin:/bin";
+    if sys.platform == "win32" {
+        env["USERPROFILE"] = scratch_home;
+        env["LOCALAPPDATA"] = os.path.join(scratch_home, "AppData", "Local");
+        env["APPDATA"] = os.path.join(scratch_home, "AppData", "Roaming");
+        sysroot = os.environ.get("SystemRoot", "C:\\Windows");
+        env["PATH"] = os.pathsep.join([os.path.join(sysroot, "System32"), sysroot]);
+    }
     env.pop("JAC_HANDOFF", None);
     return env;
 }
@@ -360,6 +371,11 @@ impl precompile(py: str, python_dir: str, site: str, seal: bool, debug_src: bool
 impl stage_python_bin(python_dir: str, stage: str) {
     py = resolve_python(python_dir);
     bare = os.path.basename(py);
+    if windows_tree(python_dir) {
+        copy_file(py, os.path.join(stage, "python", bare));
+        log(f"==> staged project venv interpreter -> python/{bare}");
+        return;
+    }
     bin_dst = os.path.join(stage, "python", "bin");
     make_dirs(bin_dst);
     dst = os.path.join(bin_dst, bare);
@@ -401,16 +417,34 @@ impl stage_tree(
     wasm_libc_dir: str | None
 ) {
     log("==> staging runtime tree (shared libpython + stdlib + site)");
-    lib_dst = os.path.join(stage, "python", "lib");
+    win = windows_tree(python_dir);
+    lib_dst = os.path.join(stage, "python")
+        if win
+        else os.path.join(stage, "python", "lib");
     make_dirs(lib_dst);
 
-    python_lib = os.path.join(python_dir, "install", "lib");
+    python_lib = os.path.join(python_dir, "install")
+        if win
+        else os.path.join(python_dir, "install", "lib");
     found = find_libpython(python_lib);
     staged_lib = os.path.join(lib_dst, found.bare);
     copy_file(os.path.join(python_lib, found.src), staged_lib);
     strip_best_effort(staged_lib, ["--strip-debug"]);
 
     stage_stdlib(python_lib, lib_dst);
+    if win {
+        for name in sorted(os.listdir(python_lib)) {
+            if name == "python3.dll"
+                or (name.startswith("vcruntime") and name.endswith(".dll")) {
+                copy_file(os.path.join(python_lib, name), os.path.join(lib_dst, name));
+            }
+        }
+        copy_tree(
+            os.path.join(python_lib, "DLLs"),
+            os.path.join(lib_dst, "DLLs"),
+            lambda (p: str) -> bool { p.endswith(".pdb"); }
+        );
+    }
     dynload = os.path.join(lib_dst, f"python{py_ver()}", "lib-dynload");
     if os.path.isdir(dynload) {
         for name in sorted(os.listdir(dynload)) {
@@ -442,8 +476,11 @@ impl stage_tree(
 }
 
 impl stage_stdlib(python_lib: str, lib_dst: str) {
-    stdlib_dst = os.path.join(lib_dst, f"python{py_ver()}");
-    copy_tree(os.path.join(python_lib, f"python{py_ver()}"), stdlib_dst, skip_none);
+    stdlib_name = "Lib"
+        if file_exists(os.path.join(python_lib, libpython_dll()))
+        else f"python{py_ver()}";
+    stdlib_dst = os.path.join(lib_dst, stdlib_name);
+    copy_tree(os.path.join(python_lib, stdlib_name), stdlib_dst, skip_none);
     for d in STDLIB_PRUNE {
         delete_tree(os.path.join(stdlib_dst, d));
     }
@@ -458,6 +495,9 @@ impl stage_stdlib(python_lib: str, lib_dst: str) {
 impl precompile_pyc(py: str, stage: str) {
     log("==> precompiling stdlib + site -> hash-based .pyc (survives materialize)");
     stdlib = os.path.join(stage, "python", "lib", f"python{py_ver()}");
+    if file_exists(os.path.join(stage, "python", libpython_dll())) {
+        stdlib = os.path.join(stage, "python", "Lib");
+    }
     site_dir = os.path.join(stage, "site");
     run_child(
         [
@@ -562,6 +602,9 @@ impl find_ca_bundle(python_dir: str) -> str | None {
     sp = os.path.join(
         python_dir, "install", "lib", f"python{py_ver()}", "site-packages"
     );
+    if windows_tree(python_dir) {
+        sp = os.path.join(python_dir, "install", "Lib", "site-packages");
+    }
     direct = os.path.join(sp, "pip", "_vendor", "certifi", "cacert.pem");
     if file_exists(direct) {
         return direct;
@@ -594,7 +637,19 @@ impl site_shim_path(site: str) -> str {
     );
 }
 
+impl libpython_dll -> str {
+    return f"python{py_ver().replace('.', '')}.dll";
+}
+
+impl windows_tree(python_dir: str) -> bool {
+    return file_exists(os.path.join(python_dir, "install", libpython_dll()));
+}
+
 impl find_libpython(lib_dir: str) -> FoundLib {
+    dll = libpython_dll();
+    if file_exists(os.path.join(lib_dir, dll)) {
+        return FoundLib(src=dll, bare=dll);
+    }
     so = f"libpython{py_ver()}.so";
     dy = f"libpython{py_ver()}.dylib";
     if file_exists(os.path.join(lib_dir, so)) {

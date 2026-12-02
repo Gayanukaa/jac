@@ -65,6 +65,7 @@ test "platform tables match the Zig tool" {
     assert bun_asset_name("linux-x86_64") == "bun-linux-x64";
     assert bun_asset_name("linux-aarch64") == "bun-linux-aarch64";
     assert bun_asset_name("windows-x86_64") == "bun-windows-x64";
+    assert bun_asset_name("windows-aarch64") == "bun-windows-aarch64";
     assert bun_asset_name("freebsd-x86_64") is None;
 }
 

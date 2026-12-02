@@ -103,6 +103,8 @@ def find_ca_bundle(python_dir: str) -> str | None;
 def shim_file_name -> str;
 def site_shim_path(site: str) -> str;
 def find_libpython(lib_dir: str) -> FoundLib;
+def libpython_dll -> str;
+def windows_tree(python_dir: str) -> bool;
 def is_volatile_path(p: str) -> bool;
 def collect_stage_entries(stage: str) -> list[TarEntry];
 def tar_stage(stage: str) -> tuple[bytes, bytes];
