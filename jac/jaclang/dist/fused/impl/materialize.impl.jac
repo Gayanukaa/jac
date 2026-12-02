@@ -93,7 +93,11 @@ impl cache_root -> str {
         fallback = f"{tmp}/jac-cache-{int(getuid())}";
     }
     if fallback == "" or not dir_writable(fallback) {
-        die("no writable cache directory (set JAC_CACHE_HOME)");
+        if pid == 2 {
+            die("no writable cache directory (set JAC_CACHE_HOME)");
+        } else {
+            die("no writable cache directory (set JAC_CACHE_HOME or TMPDIR)");
+        }
         return "";
     }
     prepare_cache_root(fallback);

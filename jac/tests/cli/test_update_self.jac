@@ -394,3 +394,34 @@ test "flow: Windows swap moves the running exe aside, then clears it" {
         shutil.rmtree(tmp, ignore_errors=True);
     }
 }
+
+
+test "flow: a failed Windows swap restores jac.exe and re-raises" {
+    calls: list[tuple[str, str]] = [];
+    real_replace = os.replace;
+    def flaky(src: str, dst: str) {
+        calls.append((str(src), str(dst)));
+        if len(calls) == 2 {
+            raise OSError("new jac.exe is locked");
+        }
+        real_replace(src, dst);
+    }
+    raised = None;
+    with patch("os.replace", side_effect=flaky) {
+        try {
+            run_flow(payload=fake_bin(b"MZ new jac"), windows=True);
+        } except OSError as e {
+            raised = e;
+        }
+    }
+    target = Path(calls[0][0]);
+    try {
+        assert raised is not None and "locked" in str(raised) , raised;
+        assert len(calls) == 3 and calls[2] == (calls[0][1], calls[0][0]) , calls;
+        assert target.name == "jac.exe" and target.read_bytes() == fake_bin();
+        assert sorted(p.name for p in target.parent.iterdir())
+            == [".jac-install", "jac.exe"];
+    } finally {
+        shutil.rmtree(target.parent, ignore_errors=True);
+    }
+}
