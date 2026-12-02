@@ -230,6 +230,9 @@ class JacMetaImporter(MetaPathFinder, Loader):
         them). Everything else uses full Jac syntax and goes through the
         full compiler.
         """
+        if os.sep == "\\":
+            # Seed paths are backslash-only; a sys.path root like D:\a/b is not.
+            file_path = os.path.normpath(file_path)
         if file_path in self._seed_files:
             return True
         return any(file_path.startswith(d) for d in self._seed_dirs)
