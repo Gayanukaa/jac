@@ -64,7 +64,9 @@ def run_flow(
     managed: bool = False,
     installer_managed: bool = True,
     sidecar: str = "ok",
-    windows: bool = False
+    windows: bool = False,
+    leftovers: list[str] = [],
+    locked: list[str] = []
 ) -> (int, Path, any, list[str], Path) {
     tmp = Path(tempfile.mkdtemp(prefix="upd_self_"));
     target = tmp / ("jac.exe" if windows else "jac");
@@ -73,6 +75,9 @@ def run_flow(
     if windows {
         # A leftover from an earlier Windows update that the next one clears.
         (tmp / "jac.exe.old").write_bytes(b"stale");
+    }
+    for name in leftovers {
+        (tmp / name).write_bytes(b"stale");
     }
     os.chmod(target, 0o755);
     if installer_managed {
@@ -136,6 +141,17 @@ def run_flow(
             "jaclang.dist.self_update.platform_triple",
             return_value=("windows", "x86_64")
         ).start();
+    }
+    if locked {
+        # Windows refuses to delete a file another process has open.
+        real_unlink = Path.unlink;
+        def fake_unlink(path: Path, missing_ok: bool = False) {
+            if path.name in locked {
+                raise PermissionError(f"{path.name} is in use");
+            }
+            real_unlink(path, missing_ok=missing_ok);
+        }
+        patch.object(Path, "unlink", autospec=True, side_effect=fake_unlink).start();
     }
     if linked is not None {
         patch(
@@ -241,7 +257,8 @@ test "guard: linked dev binary refuses before any download" {
 
 
 test "guard: readonly install refuses before any download" {
-    if os.geteuid() != 0 {
+    # Windows has no euid and ignores directory mode bits.
+    if os?.geteuid and os.geteuid() != 0 {
         (rc, target, fetchm, tags, tmp) = run_flow(readonly=True);
         assert rc == 1 and fetchm.call_count == 0;
         shutil.rmtree(tmp, ignore_errors=True);
@@ -291,7 +308,7 @@ test "flow: downloads, checksum-verifies, replaces atomically" {
     try {
         assert rc == 0;
         assert target.read_bytes() == payload;
-        assert (os.stat(target).st_mode & 0o777) == 0o755;
+        assert os.name == "nt" or (os.stat(target).st_mode & 0o777) == 0o755;
         assert fetchm.call_count == 1;
         sent = fetchm.call_args[0][0];
         assert sent.digest == hashlib.sha256(payload).hexdigest();
@@ -423,5 +440,40 @@ test "flow: a failed Windows swap restores jac.exe and re-raises" {
             == [".jac-install", "jac.exe"];
     } finally {
         shutil.rmtree(target.parent, ignore_errors=True);
+    }
+}
+
+
+test "flow: a locked jac.exe.old makes the swap use jac.exe.old.<n>" {
+    payload = fake_bin(b"MZ new jac");
+    (rc, target, fetchm, tags, tmp) = run_flow(
+        payload=payload, windows=True, locked=["jac.exe.old", "jac.exe.old.1"]
+    );
+    try {
+        assert rc == 0 and target.read_bytes() == payload;
+        assert sorted(p.name for p in tmp.iterdir())
+            == [".jac-install", "jac.exe", "jac.exe.old", "jac.exe.old.1"];
+        assert (tmp / "jac.exe.old").read_bytes() == b"stale";
+        assert (tmp / "jac.exe.old.1").read_bytes() == fake_bin();
+    } finally {
+        shutil.rmtree(tmp, ignore_errors=True);
+    }
+}
+
+
+test "flow: a later Windows update clears unlocked jac.exe.old.<n> leftovers" {
+    payload = fake_bin(b"MZ new jac");
+    (rc, target, fetchm, tags, tmp) = run_flow(
+        payload=payload,
+        windows=True,
+        leftovers=["jac.exe.old.1", "jac.exe.old.2", "jac.exe.old.notes"],
+        locked=["jac.exe.old.2"]
+    );
+    try {
+        assert rc == 0 and target.read_bytes() == payload;
+        assert sorted(p.name for p in tmp.iterdir())
+            == [".jac-install", "jac.exe", "jac.exe.old.2", "jac.exe.old.notes"];
+    } finally {
+        shutil.rmtree(tmp, ignore_errors=True);
     }
 }
