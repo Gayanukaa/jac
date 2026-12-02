@@ -40,6 +40,7 @@ glob WIN_CRT_DLL: str = "ucrtbase.dll",
          "y0": "_y0",
          "y1": "_y1"
      },
+     WIN_DLL_ALIAS: dict[str, str] = {"sqlite3.dll": "winsqlite3.dll"},
      WIN_UCRT_PREFIX: str = "__ucrt_",
      WIN_CRT_LIBRARIES: list[str] = [
          "c.dll",

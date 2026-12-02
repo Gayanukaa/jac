@@ -32,9 +32,27 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
      PE_LINK_MACHINE: dict[str, str] = {"x86_64": "x64", "aarch64": "arm64"},
      PE_EXE_ENTRY: str = "_jac_win_start",
      PE_DLL_ENTRY: str = "__jac_dll_main",
-     WIN_ZSTD_DLL: str = "zstd.dll",
-     WIN_ZSTD_IR_FILE: str = "win_zstd.ll",
-     WIN_ZSTD_IR_SHA256: str = "90fd4d9e51f5c00c73634e0f7d8647eb58e65362f650ddc6be3d7190a0648177",
+     WIN_IR_FLOORS: dict[str, tuple[str, str]] = {
+         "zstd.dll": (
+             "win_zstd.ll",
+             "90fd4d9e51f5c00c73634e0f7d8647eb58e65362f650ddc6be3d7190a0648177"
+         ),
+         "z.dll": (
+             "win_zlib.ll",
+             "f7103a6138e9ffa425dd22830128ccbe52fe25f829cb106b6eb52fbb57db8088"
+         ),
+         "bz2.dll": (
+             "win_bz2.ll",
+             "21f336b30698c9b7d7d07b7cf2a2f400f158b38c0f341457ed84d1675581966a"
+         )
+     },
+     WIN_DEFERRED_FLOOR_DLLS: tuple[str, ...] = (
+         "ssl.dll",
+         "crypto.dll",
+         "lzma.dll",
+         "expat.dll",
+         "mpdec.dll"
+     ),
      MUSL_CRT: tuple[str, ...] = ("crt1.o", "crti.o", "crtn.o"),
      MUSL_ARCHIVES: tuple[str, ...] = (
          "libc.a",
@@ -127,11 +145,17 @@ def macho_stub_symbols(
 
 def _link_macho(job: NativeLinkJob, work: str) -> list[str];
 
+def win_ir(dll: str) -> str;
+
+def win_ir_names(ir: str) -> set[str];
+
 def win_zstd_ir -> str;
 
 def win_zstd_names(ir: str) -> set[str];
 
-def _win_zstd_object(ir: str, triple: str) -> bytes;
+def _win_ir_object(ir: str, triple: str) -> bytes;
+
+def _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]);
 
 def _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes];
 

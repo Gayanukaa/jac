@@ -437,26 +437,39 @@ impl _link_macho(job: NativeLinkJob, work: str) -> list[str] {
     return _run_lld(args, "Mach-O dylib" if job.shared else "Mach-O");
 }
 
-impl win_zstd_ir -> str {
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), WIN_ZSTD_IR_FILE);
+impl win_ir(dll: str) -> str {
+    (file, pin) = WIN_IR_FLOORS[dll];
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), file);
     with open(path, encoding="utf-8") as f {
         ir = f.read();
     }
     digest = hashlib.sha256(ir.encode("utf-8")).hexdigest();
-    if digest != WIN_ZSTD_IR_SHA256 {
+    if digest != pin {
         raise NativeLinkError(
-            f"{WIN_ZSTD_IR_FILE} sha256 is {digest}, expected WIN_ZSTD_IR_SHA256 "
-                + f"{WIN_ZSTD_IR_SHA256}; update the pin when regenerating it"
+            f"{file} sha256 is {digest}, expected {pin} (WIN_IR_FLOORS); "
+                + "update the pin when regenerating it"
         );
     }
     return ir;
 }
 
-impl win_zstd_names(ir: str) -> set[str] {
-    return set(re.findall(r"^define (?!internal|private)[^@]*@(ZSTD_\w+)\(", ir, re.M));
+impl win_ir_names(ir: str) -> set[str] {
+    return set(re.findall(r"^define (?!internal|private)[^@]*@(\w+)\(", ir, re.M));
 }
 
-impl _win_zstd_object(ir: str, triple: str) -> bytes {
+impl win_zstd_ir -> str {
+    return win_ir("zstd.dll");
+}
+
+impl win_zstd_names(ir: str) -> set[str] {
+    return {
+        name
+        for name in win_ir_names(ir)
+        if name.startswith("ZSTD_")
+    };
+}
+
+impl _win_ir_object(ir: str, triple: str) -> bytes {
     llvm.initialize_all_targets();
     llvm.initialize_all_asmprinters();
     target = llvm.Target.from_triple(triple);
@@ -468,26 +481,57 @@ impl _win_zstd_object(ir: str, triple: str) -> bytes {
 }
 
 impl _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes] {
-    wanted: set[str] = set();
+    wanted: dict[str, set[str]] = {};
     for sym in _undefined_symbols(job.objects) {
         name = sym[len("__imp_"):] if sym.startswith("__imp_") else sym;
-        dll = win_import_dll(name, job.symbol_lib_map.get(name), crt);
-        if dll.lower() == WIN_ZSTD_DLL {
-            wanted.add(name);
+        dll = win_import_dll(name, job.symbol_lib_map.get(name), crt).lower();
+        if dll in WIN_IR_FLOORS {
+            wanted.setdefault(dll, set()).add(name);
         }
     }
-    if not wanted {
-        return job.objects;
+    objects = list(job.objects);
+    for dll in sorted(wanted) {
+        ir = win_ir(dll);
+        missing = sorted(wanted[dll] - win_ir_names(ir));
+        if missing and dll == "zstd.dll" {
+            raise NativeLinkError(
+                f"zstd on Windows has only the decompressor; {', '.join(missing)} "
+                    + "has no definition and no system DLL provides it"
+            );
+        }
+        if missing {
+            raise NativeLinkError(
+                f"the Windows {dll[:-4]} floor lacks {', '.join(missing)}; "
+                    + f"no system DLL provides {dll}"
+            );
+        }
+        objects.append(_win_ir_object(ir, job.triple));
     }
-    ir = win_zstd_ir();
-    missing = sorted(wanted - win_zstd_names(ir));
+    return objects;
+}
+
+impl _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]) {
+    beside = os.path.dirname(os.path.abspath(job.output_path));
+    present = {
+        name.lower()
+        for name in (os.listdir(beside) if os.path.isdir(beside) else [])
+        if os.path.isfile(os.path.join(beside, name))
+    };
+    missing = [
+        dll
+        for dll in sorted(by_dll)
+        if dll.lower() in WIN_DEFERRED_FLOOR_DLLS and dll.lower() not in present
+    ];
     if missing {
+        names = ", ".join(missing);
         raise NativeLinkError(
-            f"zstd on Windows has only the decompressor; {', '.join(missing)} "
-                + "has no definition and no system DLL provides it"
+            f"no Windows floor yet for {names}; neither Windows nor jac ships "
+                + "them; to link anyway, put a build exporting the same C API "
+                + f"under exactly these names ({names}) in {beside}, beside the "
+                + "output; OpenSSL 3 ships as libssl-3-x64.dll and "
+                + "libcrypto-3-x64.dll, so rename those copies"
         );
     }
-    return job.objects + [_win_zstd_object(ir, job.triple)];
 }
 
 impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
@@ -525,6 +569,7 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
             by_dll[dll].append(name);
         }
     }
+    _pe_check_deferred(job, by_dll);
     index = 0;
     for dll in sorted(by_dll) {
         names = by_dll[dll];
