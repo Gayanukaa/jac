@@ -55,6 +55,6 @@ def win_import_dll(name: str, declared: (str | None), crt: str = "") -> str;
 
 def win_import_name(name: str) -> str;
 
-def _win_jmp_ir -> str;
+def _win_jmp_ir(triple: str = "") -> str;
 
-def win_floor_ir -> str;
+def win_floor_ir(triple: str = "") -> str;
