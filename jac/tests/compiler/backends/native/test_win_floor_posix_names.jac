@@ -37,3 +37,9 @@ test "dlopen loads through LoadLibraryExW" {
     assert "LoadLibraryW" not in WIN_FLOOR_KERNEL32;
     assert re.search(r"call ptr @LoadLibraryExW\(", WIN_FLOOR_IR);
 }
+
+test "sqlite3 imports bind to the system winsqlite3.dll" {
+    assert win_import_dll("sqlite3_open", "sqlite3.dll") == "winsqlite3.dll";
+    assert win_import_dll("sqlite3_open", "SQLite3.dll") == "winsqlite3.dll";
+    assert win_import_dll("ZSTD_isError", "zstd.dll") == "zstd.dll";
+}

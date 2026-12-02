@@ -8,6 +8,7 @@ surfacing LLD's own message.
 """
 
 import os;
+import re;
 import struct;
 import subprocess;
 import tempfile;
@@ -19,6 +20,8 @@ import from jaclang.compiler.backends.native.native_link {
     link_native,
     macho_stub_symbols,
     musl_runtime,
+    win_ir,
+    win_ir_names,
     win_zstd_ir,
     win_zstd_names
 }
@@ -172,6 +175,110 @@ test "a Windows executable links zstd from win_zstd.ll, not from zstd.dll" {
         assert built.returncode == 0 , built.stdout[-800:] + built.stderr[-800:];
         dlls = {d.lower() for d in _pe_import_dlls(Path(out).read_bytes())};
         assert dlls == {"ucrtbase.dll", "kernel32.dll"} , dlls;
+    }
+}
+
+"""Build `fixture` for windows-x86_64 and return the DLLs its image imports."""
+def _pe_build_imports(fixture: str, work: str) -> set[str] {
+    out = os.path.join(work, fixture.replace(".jac", ".exe"));
+    built = subprocess.run(
+        jac_command(
+            "build",
+            "--native",
+            "--target-triple",
+            "x86_64-pc-windows-msvc",
+            os.path.join(FIXTURES, fixture),
+            "-o",
+            out
+        ),
+        capture_output=True,
+        text=True,
+        timeout=900
+    );
+    assert built.returncode == 0 , built.stdout[-800:] + built.stderr[-800:];
+    return {d.lower() for d in _pe_import_dlls(Path(out).read_bytes())};
+}
+
+test "the zlib and bz2 IR floors define what the stdlib imports and need only the CRT" {
+    na = Path(TESTS_DIR).parent / "jaclang" / "runtime" / "na_stdlib";
+    for (dll, module) in (
+        ("z.dll", "_zlib_native.jac"),
+        ("bz2.dll", "_bz2_native.jac")
+    ) {
+        ir = win_ir(dll);
+        stem = dll[:-4];
+        text = (na / module).read_text(encoding="utf-8");
+        wanted = set(re.findall(r"import from " + stem + r"\s*\{\s*def\s+(\w+)", text));
+        assert wanted , f"{module} declares no {stem} names";
+        missing = wanted - win_ir_names(ir);
+        assert not missing , f"{dll} floor lacks {sorted(missing)}";
+        declared = {
+            line.split("@", 1)[1].split("(", 1)[0]
+            for line in ir.splitlines()
+            if line.startswith("declare ") and "@llvm." not in line
+        };
+        extra = declared
+            - {"memcpy", "memmove", "memset", "malloc", "calloc", "free", "abort"};
+        assert not extra , f"{dll} floor needs more than ucrtbase: {sorted(extra)}";
+        assert "target triple" not in ir , "the link names the target, not the IR";
+    }
+    assert not {
+        n
+        for n in win_ir_names(win_ir("z.dll"))
+        if n.startswith("_tr_")
+    } , "zlib internals leak";
+    assert "BZ2_blockSort" not in win_ir_names(win_ir("bz2.dll")) , "bzip2 internals leak";
+}
+
+test "a Windows executable takes zlib, bz2, zstd and secrets from no extra DLL" {
+    with tempfile.TemporaryDirectory() as work {
+        dlls = _pe_build_imports("pe_clibs.jac", work);
+        assert dlls == {"ucrtbase.dll", "kernel32.dll"} , dlls;
+    }
+}
+
+test "a Windows executable imports sqlite3 from the system winsqlite3.dll" {
+    with tempfile.TemporaryDirectory() as work {
+        dlls = _pe_build_imports("pe_sqlite.jac", work);
+        assert dlls == {"ucrtbase.dll", "kernel32.dll", "winsqlite3.dll"} , dlls;
+    }
+}
+
+test "a Windows link that needs ssl.dll fails unless ssl.dll sits beside the output" {
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    llvm.initialize_all_asmparsers();
+    triple = "x86_64-pc-windows-msvc";
+    module = llvm.parse_assembly(
+        "declare ptr @SSL_new(ptr)\n"
+            + "define ptr @mk(ptr %c) {\n"
+            + "  %s = call ptr @SSL_new(ptr %c)\n"
+            + "  ret ptr %s\n}\n"
+            + "define i32 @__jac_dll_main(ptr %h, i32 %r, ptr %p) {\n  ret i32 1\n}\n"
+    );
+    module.triple = triple;
+    coff = llvm.Target.from_triple(triple).create_target_machine().emit_object(module);
+    with tempfile.TemporaryDirectory() as work {
+        job = NativeLinkJob(
+            platform="pe",
+            triple=triple,
+            output_path=os.path.join(work, "tls.dll"),
+            shared=True,
+            objects=[coff],
+            symbol_lib_map={"SSL_new": "ssl.dll"},
+            export_symbols=["mk"]
+        );
+        raised = "";
+        try {
+            link_native(job);
+        } except NativeLinkError as e {
+            raised = str(e);
+        }
+        assert "ssl.dll" in raised and "no Windows floor" in raised , raised;
+        assert os.path.abspath(work) in raised and ".lld" not in raised , raised;
+        Path(work, "SSL.dll").write_bytes(b"");
+        link_native(job);
+        assert "ssl.dll" in _pe_import_dlls(Path(job.output_path).read_bytes());
     }
 }
 

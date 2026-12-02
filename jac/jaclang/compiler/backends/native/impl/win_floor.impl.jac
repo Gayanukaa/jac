@@ -4,7 +4,7 @@ impl win_import_dll(name: str, declared: (str | None), crt: str = "") -> str {
     if declared {
         base = os.path.basename(declared.replace("\\", "/"));
         if base.lower().endswith(".dll") and base.lower() not in WIN_CRT_LIBRARIES {
-            return base;
+            return WIN_DLL_ALIAS.get(base.lower(), base);
         }
     }
     if name == "__chkstk" or name in WIN_FLOOR_KERNEL32 {
