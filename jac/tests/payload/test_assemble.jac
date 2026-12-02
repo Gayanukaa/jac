@@ -208,6 +208,21 @@ test "the precompile child keeps the cache home while HOME moves" {
     }
 }
 
+test "the Windows precompile child moves its profile dirs and keeps system PATH" {
+    with tempfile.TemporaryDirectory() as tmp {
+        site = os.path.join(tmp, "site");
+        os.makedirs(site);
+        with patch.object(sys, "platform", "win32") {
+            env = precompile_env(os.path.join(tmp, "python"), site);
+        }
+        home = site + ".home";
+        assert env["USERPROFILE"] == home;
+        assert env["LOCALAPPDATA"] == os.path.join(home, "AppData", "Local");
+        assert env["APPDATA"] == os.path.join(home, "AppData", "Roaming");
+        assert "System32" in env["PATH"] and "/usr/bin" not in env["PATH"];
+    }
+}
+
 test "tar constants mirror the stdlib" {
     assert TAR_PAX_FORMAT == tarfile.PAX_FORMAT;
     assert TAR_REGTYPE == tarfile.REGTYPE;
@@ -468,6 +483,55 @@ test "stage_floor stages the floor allow-list + CA bundle, skips non-floor archi
         assert rf(os.path.join(floor, "cacert.pem")) == b"# source CA\n";
     } finally {
         shutil.rmtree(base, ignore_errors=True);
+    }
+}
+
+test "a Windows pbs tree stages the layout the fused runtime loads" {
+    import from jaclang.dist.payload.assemble { stage_tree }
+    with tempfile.TemporaryDirectory() as base {
+        pbs = os.path.join(base, "pbs");
+        dll = f"python{py_ver().replace('.', '')}.dll";
+        for rel in (
+            "install/python.exe",
+            "install/" + dll,
+            "install/python3.dll",
+            "install/vcruntime140.dll",
+            "install/vcruntime140_1.dll",
+            "install/python.pdb",
+            "install/DLLs/_ssl.pyd",
+            "install/DLLs/_ssl.pdb",
+            "install/DLLs/libcrypto-3-x64.dll",
+            "install/Lib/os.py",
+            "install/Lib/test/test_os.py",
+            "install/Lib/site-packages/pip/_vendor/certifi/cacert.pem",
+            "build/lib/libssl.lib",
+            "licenses/LICENSE.txt"
+        ) {
+            wf(pbs, rel, b"x");
+        }
+        site = os.path.join(base, "site");
+        wf(site, "_jac_finder.py", b"finder\n");
+        stage = os.path.join(base, "stage");
+        stage_tree(pbs, site, stage, [], None);
+        py = os.path.join(stage, "python");
+        for rel in (
+            dll,
+            "python3.dll",
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+            "python.exe",
+            "DLLs/_ssl.pyd",
+            "DLLs/libcrypto-3-x64.dll",
+            "Lib/os.py",
+            "Lib/site-packages/pip/_vendor/certifi/cacert.pem",
+            "floor/cacert.pem"
+        ) {
+            assert os.path.isfile(os.path.join(py, rel)) , f"missing python/{rel}";
+        }
+        for rel in ("bin", "lib/python" + py_ver(), "DLLs/_ssl.pdb", "Lib/test") {
+            assert not os.path.exists(os.path.join(py, rel)) , f"stray python/{rel}";
+        }
+        assert os.listdir(os.path.join(py, "floor", host_os_arch())) == [];
     }
 }
 
