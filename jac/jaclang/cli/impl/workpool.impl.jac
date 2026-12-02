@@ -484,7 +484,6 @@ impl pool_available -> bool {
 }
 
 impl worker_rss_mb -> int {
-    import resource;
     import sys;
 
     if sys.platform == "linux" {
@@ -503,6 +502,11 @@ impl worker_rss_mb -> int {
             );
             return int(resident_kb.strip()) // 1024;
         } except (OSError, ValueError, subprocess.SubprocessError) {}
+    }
+    try {
+        import resource;
+    } except ImportError {
+        return 0;
     }
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss;
     return int(peak // (1024 * 1024))

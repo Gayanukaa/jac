@@ -9038,7 +9038,10 @@ graph import compiler {
             resolve_import_source_module
         },
     ]
-    target_spec ++> backends.native.link_glue.link_glue_ir { triple_osarch }
+    target_spec ++> [
+        backends.native.link_glue.entry_preamble_ir { triple_osarch },
+        backends.native.link_glue.link_glue_ir { triple_osarch },
+    ]
     tools.code_intel ++> tests.test_code_intel { CodeIntelligence }
     tools.comment_attach_pass ++> driver.compiler.JacCompiler._format_program {
         CommentAttachPass
@@ -9995,6 +9998,7 @@ graph import compiler.backends.native {
     win_floor ++> native_link { win_import_dll, win_import_name }
     win_floor --> [
         link_glue.link_glue_ir { win_floor_ir },
+        link_plan.jit_engine { win_import_dll, win_import_name },
         link_plan.link_artifact { WIN_CRT_DLL },
     ]
     win_floor_ir ++> [
