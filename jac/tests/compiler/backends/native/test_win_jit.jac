@@ -19,6 +19,7 @@ import from jaclang.compiler.backends.native.link_plan {
 }
 import jaclang.compiler.backends.native.llvm.binding as llvm;
 import from jaclang.compiler.backends.native.win_floor {
+    win_floor_ir,
     win_import_dll,
     win_import_name
 }
@@ -158,4 +159,16 @@ test "a win32 jit links the zlib and bz2 floors in place of missing dlls" {
     left = undefined_functions(module);
     assert "compress2" not in left and "BZ2_bzBuffToBuffCompress" not in left , left;
     assert all(win_import_dll(name, None) == "ucrtbase.dll" for name in left) , left;
+}
+
+test "an aarch64 pe floor carries the arm64 setjmp pair and assembles" {
+    arm = win_floor_ir("aarch64-pc-windows-msvc");
+    assert "stp x19, x20, [x0, #0]" in arm and "movq" not in arm;
+    assert "movq %rbx, 0(%rcx)" in win_floor_ir("x86_64-pc-windows-msvc");
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    module = llvm.parse_assembly(arm);
+    module.triple = "aarch64-pc-windows-msvc";
+    tm = llvm.Target.from_triple(module.triple).create_target_machine();
+    assert len(tm.emit_object(module)) > 0;
 }
