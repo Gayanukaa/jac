@@ -7,11 +7,18 @@ param(
     [Alias('Help')][switch]$JacInstallHelp
 )
 
-function Get-JacRepo { 'jaseci-labs/jaseci' }
+function Get-JacRepo {
+    $repo = $env:JAC_INSTALL_REPO
+    if (-not $repo) { return 'jaseci-labs/jaseci' }
+    if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
+        throw "JAC_INSTALL_REPO must be owner/name, got: $repo"
+    }
+    $repo
+}
 function Get-JacMarkerName { '.jac-install' }
 function Get-JacMarkerValue { 'installed-by-jaseci-labs-install-script' }
 
-# Test-only overrides so a local mirror can stand in for GitHub.
+# Overrides so a mirror can stand in for GitHub, as in install.sh.
 function Get-JacApiBase {
     if ($env:JAC_INSTALL_API_URL) { return $env:JAC_INSTALL_API_URL.TrimEnd('/') }
     "https://api.github.com/repos/$(Get-JacRepo)"
@@ -63,8 +70,11 @@ OPTIONS:
     -Uninstall    Remove Jac installation
     -Help         Print this help message
 
-Installs to %LOCALAPPDATA%\Programs\jac\bin. GITHUB_TOKEN or GH_TOKEN, when
-set, authenticates the GitHub API calls.
+ENVIRONMENT:
+    JAC_INSTALL_REPO   Install from owner/name's releases (default jaseci-labs/jaseci)
+    GITHUB_TOKEN       Authenticates GitHub API calls (GH_TOKEN also works)
+
+Installs to %LOCALAPPDATA%\Programs\jac\bin.
 "@ | Write-Output
 }
 
@@ -101,9 +111,10 @@ function Invoke-JacApi([string]$Path) {
     $headers = @{}
     $token = $env:GITHUB_TOKEN
     if (-not $token) { $token = $env:GH_TOKEN }
-    # The token goes to the API only, never to download URLs (as install.sh).
-    if ($token) { $headers['Authorization'] = "Bearer $token" }
-    Invoke-RestMethod -Uri "$(Get-JacApiBase)/$Path" -Headers $headers -UserAgent 'jac-install-ps1' -UseBasicParsing
+    $base = Get-JacApiBase
+    # Only the GitHub API gets the token, never downloads or a mirror.
+    if ($token -and $base.StartsWith('https://api.github.com/')) { $headers['Authorization'] = "Bearer $token" }
+    Invoke-RestMethod -Uri "$base/$Path" -Headers $headers -UserAgent 'jac-install-ps1' -UseBasicParsing
 }
 
 function Get-JacLatestVersion {
@@ -348,6 +359,7 @@ function Invoke-JacInstaller {
     $ErrorActionPreference = 'Stop'
     if ($Help) { Show-JacUsage; return }
     try {
+        $null = Get-JacRepo
         if ($Uninstall) { Uninstall-Jac; return }
         Install-Jac ($Version -replace '^v', '')
     } catch {
