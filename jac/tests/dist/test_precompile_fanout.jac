@@ -5,7 +5,11 @@ import sys;
 import from tempfile { TemporaryDirectory, gettempdir }
 import from unittest.mock { patch }
 import from jaclang.cli.workpool { memory_headroom_bytes }
-import from jaclang.dist.precompile_bytecode { _fan_out_shards, _shard_sources }
+import from jaclang.dist.precompile_bytecode {
+    _fan_out_shards,
+    _kill_on_close_job,
+    _shard_sources
+}
 
 test "fan-out specs partition a shard's units without overlap" {
     with TemporaryDirectory() as td {
@@ -61,5 +65,28 @@ test "windows memory headroom is at least half of physical memory" {
         assert getattr(ctypes.windll.kernel32, "GlobalMemoryStatusEx")(status);
         headroom = memory_headroom_bytes("Z:/no/cgroup", "Z:/no/self");
         assert headroom >= int(status[1]) // 2 , (headroom, status[1]);
+    }
+}
+
+test "closing the fan-out job kills the shards still running" {
+    job = _kill_on_close_job();
+    if sys.platform != "win32" {
+        assert job is None;
+        return;
+    }
+    import ctypes;
+    import subprocess;
+    assert job is not None;
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]);
+    try {
+        kernel32 = ctypes.windll.kernel32;
+        assert getattr(kernel32, "AssignProcessToJobObject")(
+            job, int(getattr(proc, "_handle"))
+        );
+        getattr(kernel32, "CloseHandle")(ctypes.c_void_p(job));
+        proc.wait(timeout=30);
+    } finally {
+        proc.kill();
+        proc.wait();
     }
 }

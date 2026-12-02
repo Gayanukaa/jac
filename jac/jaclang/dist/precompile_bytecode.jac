@@ -158,6 +158,8 @@ def _shard_sources(
     jac_files: list[str], env_var: str = "JAC_PRECOMPILE_SHARD"
 ) -> (list[str] | None);
 
+def _kill_on_close_job -> (int | None);
+
 def _fan_out_shards(jobs: int, units: int) -> None;
 
 def run_precompile(
