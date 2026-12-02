@@ -26,6 +26,12 @@ function Invoke-Shell([string]$Shell, [string[]]$ShellArgs) {
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
+function Get-JacVersion([string]$Exe) {
+    # A first run narrates setup on stderr, fatal under Stop on 5.1.
+    $ErrorActionPreference = 'Continue'
+    (& $Exe --version 2>&1 | Out-String).Trim()
+}
+
 function Write-Release([string]$Dir, [string]$Tag, [string[]]$Assets) {
     # size as the GitHub API gives it, for files the mirror really serves.
     $assetObjs = @($Assets | ForEach-Object {
@@ -48,8 +54,8 @@ New-Item -ItemType Directory -Force -Path $root | Out-Null
 # Outside the checkout, so its jac.toml cannot put jac in dev mode.
 Push-Location -LiteralPath $root
 
-$verLine = (& $Binary --version 2>&1 | Out-String).Trim()
-if ($verLine -notmatch '(\d+\.\d+\.\d+)') { throw "Cannot read a version from: $verLine" }
+$verLine = Get-JacVersion $Binary
+if ($verLine -notmatch 'jac (\d+\.\d+\.\d+)') { throw "Cannot read a version from: $verLine" }
 $ver = $Matches[1]
 Write-Output "binary: $Binary ($verLine)"
 
@@ -178,7 +184,7 @@ try {
         Assert-Jac ([Convert]::ToBase64String($mb) -eq [Convert]::ToBase64String($want)) "$sh marker is exact ASCII"
         $parts = Get-TestPathEntry
         Assert-Jac (@($parts | Where-Object { $_ -eq $dir }).Count -eq 1) "$sh PATH entry added once"
-        $v = (& $exe --version 2>&1 | Out-String)
+        $v = Get-JacVersion $exe
         Assert-Jac ($LASTEXITCODE -eq 0 -and $v -match [regex]::Escape($ver)) "$sh installed jac.exe --version"
 
         # iex shares the caller's scope; no double quotes, a 5.1 host strips them.
