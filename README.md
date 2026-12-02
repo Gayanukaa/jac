@@ -77,7 +77,13 @@ One language spans all three codespaces in this single codebase: the pages and c
 
 For a smaller example, `jac create mysocial --awetiny` scaffolds [Tiny JacYac](jac/examples/tiny_jacyac): web, mobile, desktop, and CLI clients sharing feed and scoring services. Run it with `cd mysocial` then `jac run --serve --fleet web`.
 
-> Prebuilt binaries ship for **macOS and Linux**; on Windows, use WSL (a native PowerShell installer is coming soon). See the [installation guide](https://www.jaclang.org/docs/latest/quick-guide/install) for versions, upgrading, and IDE setup.
+On Windows (x64), install from PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1 | iex"
+```
+
+> Prebuilt binaries ship for **macOS, Linux and Windows x64**. See the [installation guide](https://www.jaclang.org/docs/latest/quick-guide/install) for versions, upgrading, and IDE setup.
 
 ## Give it to your agent
 
