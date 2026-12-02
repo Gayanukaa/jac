@@ -17,6 +17,7 @@
 //! floor archives `jac build --native` links) and python/licenses.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const seed = @import("seed.zig");
 const die = seed.die;
 const log = seed.log;
@@ -45,7 +46,7 @@ pub fn main(init: std.process.Init) !void {
 
     var args: [4][]const u8 = undefined;
     var n: usize = 0;
-    var it = init.minimal.args.iterate();
+    var it = try init.minimal.args.iterateAllocator(a);
     while (it.next()) |arg| : (n += 1) {
         if (n < args.len) args[n] = arg;
     }
@@ -101,12 +102,27 @@ pub fn main(init: std.process.Init) !void {
     if (!fileExists(io, staged_json)) die("fetch-pbs: extract produced no PYTHON.json", .{});
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = try std.fmt.allocPrint(a, "{s}/{s}", .{ staged, STAMP }), .data = asset });
     try Io.Dir.cwd().deleteTree(io, tree);
-    try Io.Dir.cwd().rename(staged, Io.Dir.cwd(), tree, io);
+    try renameSettled(io, staged, tree);
     try Io.Dir.cwd().deleteTree(io, staging);
     log("fetch-pbs: ready at {s}", .{tree});
 }
 
-/// `pins.json` -> the `pbs` table. Only the four keys the seed needs are read.
+// Windows denies moving a fresh tree while a scanner still holds its files.
+fn renameSettled(io: Io, from: []const u8, to: []const u8) !void {
+    var tries: u32 = 0;
+    while (true) : (tries += 1) {
+        Io.Dir.cwd().rename(from, Io.Dir.cwd(), to, io) catch |err| {
+            const busy = builtin.os.tag == .windows and err == error.AccessDenied;
+            if (!busy or tries >= 120) return err;
+            try io.sleep(.fromSeconds(1), .awake);
+            continue;
+        };
+        return;
+    }
+}
+
+/// `pins.json` -> the `pbs` table. Only the keys the seed needs are read; the
+/// flavor and sha256 are per platform.
 fn readPins(io: Io, a: Allocator, path: []const u8, osarch: []const u8) !Pins {
     const raw = Io.Dir.cwd().readFileAlloc(io, path, a, .unlimited) catch |err|
         die("fetch-pbs: cannot read {s}: {s}", .{ path, @errorName(err) });
@@ -119,7 +135,7 @@ fn readPins(io: Io, a: Allocator, path: []const u8, osarch: []const u8) !Pins {
     return .{
         .tag = jsonString(pbs, "tag", path),
         .python = jsonString(pbs, "python", path),
-        .flavor = jsonString(pbs, "flavor", path),
+        .flavor = jsonString(jsonObject(pbs, "flavor", path), osarch, path),
         .base = jsonString(pbs, "base", path),
         .sha256 = jsonString(jsonObject(pbs, "sha256", path), osarch, path),
     };
@@ -154,11 +170,14 @@ fn pbsPlatform(osarch: []const u8) ?[]const u8 {
         .{ "macos-x86_64", "x86_64-apple-darwin" },
         .{ "linux-x86_64", "x86_64-unknown-linux-gnu" },
         .{ "linux-aarch64", "aarch64-unknown-linux-gnu" },
+        .{ "windows-x86_64", "x86_64-pc-windows-msvc" },
+        .{ "windows-aarch64", "aarch64-pc-windows-msvc" },
     });
     return m.get(osarch);
 }
 
-test "pbsPlatform maps the four shipped legs" {
+test "pbsPlatform maps the shipped legs" {
     try std.testing.expectEqualStrings("x86_64-unknown-linux-gnu", pbsPlatform("linux-x86_64").?);
+    try std.testing.expectEqualStrings("x86_64-pc-windows-msvc", pbsPlatform("windows-x86_64").?);
     try std.testing.expect(pbsPlatform("plan9-mips") == null);
 }

@@ -4,13 +4,23 @@
     "_comment": "The CPython every jac binary ships and every build runs on: python-build-standalone at <base>/<tag>/cpython-<python>+<tag>-<platform>-<flavor>.tar.zst, checked against the per-platform sha256 pinned here (bootstrap/fetch_pbs.zig). Updating the pin means updating these hashes from the release's SHA256SUMS.",
     "tag": "20260610",
     "python": "3.14.6",
-    "flavor": "pgo+lto-full",
+    "flavor": {
+      "_comment": "Per-platform build flavor: pbs ships Windows only as pgo-full (no LTO variant).",
+      "linux-x86_64": "pgo+lto-full",
+      "linux-aarch64": "pgo+lto-full",
+      "macos-aarch64": "pgo+lto-full",
+      "macos-x86_64": "pgo+lto-full",
+      "windows-x86_64": "pgo-full",
+      "windows-aarch64": "pgo-full"
+    },
     "base": "https://github.com/astral-sh/python-build-standalone/releases/download",
     "sha256": {
       "linux-x86_64": "160d3875b56d0d45ae0b3f40c9b821d0bb23d829af0a245193f2127251c9dab4",
       "linux-aarch64": "451113b0af15ded8986def51f05dc3a3f4516974dd78c3b27d768a1cb221a231",
       "macos-aarch64": "104d0ebde43207192b84b3907f5d63e665325282703dec8c0d416918ff66cf3f",
-      "macos-x86_64": "e91a79b9155fc9554213e91329e01f1f6f863048d193b0a9bbc5663a44cc1872"
+      "macos-x86_64": "e91a79b9155fc9554213e91329e01f1f6f863048d193b0a9bbc5663a44cc1872",
+      "windows-x86_64": "b5e35094f93486bd172cc6f9c686557284a6fc3e9ee9d81b1bee8591bd896dd0",
+      "windows-aarch64": "111690b69fa2a035db19a310d1c0d26c883e712154daac4fd5a20b06c90d6a4f"
     }
   },
   "llvm": {
@@ -48,6 +58,20 @@
         "manifest_sha256": "9fb77f8581295c855cf9fab32caf67d505732ff64c547ba30c4d1a0435cc3bee",
         "zip_size": 109599841,
         "upstream": false
+      },
+      "windows-x86_64": {
+        "_comment": "libc++ slice for mingw-w64 against the UCRT, cross-built on Linux (llvm-slice llvm/windows.sh). Unlike the Linux slices it is built with zlib and zstd ON, so the shim also links the static host libs that llvm-slice's runtimes release ships for it (`host_libs`, range-fetched by fetch-llvm and checked against that release's manifest).",
+        "dirname": "LLVM-22.1.8-Windows-X64-libcxx-lld",
+        "triple": "x86_64-windows-libcxx-lld",
+        "manifest_sha256": "6b81b579ecd1c299ce5ac3e3924e735d628ba9850d4ac1e73521b1cb6fa24c26",
+        "zip_size": 143291034,
+        "upstream": false,
+        "host_libs": {
+          "tag": "runtimes-v22.1.8-10",
+          "manifest_sha256": "82ce5379c36c1f85e876ccd8aa7b47687ee60b9bdc937b3a87c6a7b1f0adc246",
+          "zip_size": 43712092,
+          "files": ["host/windows-x86_64/libz.a", "host/windows-x86_64/libzstd.a"]
+        }
       }
     }
   }

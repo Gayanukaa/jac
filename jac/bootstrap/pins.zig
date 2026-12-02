@@ -66,6 +66,23 @@ pub fn llvmRelease(b: *std.Build, osarch: ?[]const u8) ?LlvmRelease {
     };
 }
 
+/// Paths under the slice dir of the host libs fetch-llvm adds for an os-arch.
+pub fn hostLibs(b: *std.Build, osarch: ?[]const u8) []const []const u8 {
+    const oa = osarch orelse return &.{};
+    const slice = field(field(field(root(b), "llvm"), "slices"), oa);
+    const files = field(field(slice, "host_libs"), "files") orelse return &.{};
+    const items = switch (files) {
+        .array => |arr| arr.items,
+        else => std.debug.panic("{s}: llvm.slices.{s}.host_libs.files must be an array", .{ PINS_PATH, oa }),
+    };
+    const out = b.allocator.alloc([]const u8, items.len) catch @panic("OOM");
+    for (items, out) |item, *o| o.* = switch (item) {
+        .string => |s| s,
+        else => std.debug.panic("{s}: host_libs.files must hold strings", .{PINS_PATH}),
+    };
+    return out;
+}
+
 /// True when the slice is a libc++ build (`*-libcxx`): its archives are
 /// std::__1::* and glibc-floored by the zig pin they were built with, so the
 /// shim must link them with `zig c++ -target <floor>` rather than the host

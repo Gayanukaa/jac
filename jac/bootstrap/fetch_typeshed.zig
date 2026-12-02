@@ -36,7 +36,7 @@ pub fn main(init: std.process.Init) !void {
 
     var args: [2][]const u8 = undefined;
     var n: usize = 0;
-    var it = init.minimal.args.iterate();
+    var it = try init.minimal.args.iterateAllocator(a);
     while (it.next()) |arg| : (n += 1) {
         if (n < args.len) args[n] = arg;
     }
