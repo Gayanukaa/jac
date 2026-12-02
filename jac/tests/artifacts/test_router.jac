@@ -324,6 +324,12 @@ test "unmet holds what a release needs, and nothing a host cannot carry" {
     assert len(problems) == 1 and problems[0].startswith("here:") , problems;
 }
 
+test "an accelerator this host cannot carry runs its floor without a note" {
+    fake = accel("x", hosts=["no-such-host"], checkout=Probe.stale(["a.jac changed"]));
+    (found, said) = with_fakes([fake], lambda -> any { return router.resolve("x"); });
+    assert found.on_floor() and said == "" , said;
+}
+
 test "a build whose command fails is refused cleanly, naming the command" {
     import subprocess;
     fake = accel("x");

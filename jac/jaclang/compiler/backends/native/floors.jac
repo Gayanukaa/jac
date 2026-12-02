@@ -20,7 +20,8 @@ obj CFloorArtifact(Artifact) {
         kind: ArtifactKind = ArtifactKind.ACCELERATOR,
         release: ReleasePolicy = ReleasePolicy.REQUIRED,
         summary: str = "the C floor archives (static OpenSSL, SQLite, zlib, ...)",
-        floor: str = "dynamic linking against the system libraries";
+        floor: str = "dynamic linking against the system libraries",
+        hosts: list[str] = ["linux", "darwin"];
 
     def target -> str;
     override def probe_sealed -> (Probe | None);
