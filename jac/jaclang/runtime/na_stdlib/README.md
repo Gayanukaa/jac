@@ -1275,8 +1275,9 @@ like this:
   OpenSSL 3 ships as `libssl-3-x64.dll` and `libcrypto-3-x64.dll`, so such
   copies must be renamed to `ssl.dll` and `crypto.dll`.
 
-`jac run` on Windows (the MCJIT) does not link the IR floors yet. It still
-loads `z.dll` and `bz2.dll` through ctypes.
+`jac run` on Windows (the MCJIT) links the same IR floors into its module
+(`link_win_ir_floors` in `link_plan.jac`) before it binds CRT names, so it
+loads no `z.dll`, `bz2.dll` or `zstd.dll`.
 
 ## Unsafe raw-buffer intrinsics
 

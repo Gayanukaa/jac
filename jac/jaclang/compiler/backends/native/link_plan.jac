@@ -212,6 +212,8 @@ def undefined_functions(mod: ModuleRef) -> list[str];
 
 def load_jit_library(lib_path: str) -> ctypes.CDLL;
 
+def link_win_ir_floors(plan: LinkPlan, module: ModuleRef) -> list[str];
+
 def _jit_image_path(plan: LinkPlan) -> (str | None);
 
 def _has_global(module: ModuleRef, name: str) -> bool;

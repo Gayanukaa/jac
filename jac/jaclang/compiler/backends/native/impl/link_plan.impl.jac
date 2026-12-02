@@ -1519,6 +1519,24 @@ impl load_jit_library(lib_path: str) -> ctypes.CDLL {
     raise LinkPlanError(f"C library not found for JIT: {lib_path}");
 }
 
+impl link_win_ir_floors(plan: LinkPlan, module: ModuleRef) -> list[str] {
+    symbol_lib = plan.clib_symbol_lib();
+    wanted = sorted(
+        {
+            win_import_dll(symbol, symbol_lib.get(symbol)).lower()
+            for symbol in undefined_functions(module)
+        }
+            & set(WIN_IR_FLOORS)
+    );
+    for dll in wanted {
+        floor = llvm.parse_assembly(win_ir(dll));
+        floor.triple = module.triple;
+        floor.data_layout = module.data_layout;
+        module.link_in(floor);
+    }
+    return wanted;
+}
+
 impl _jit_image_path(plan: LinkPlan) -> (str | None) {
     (rebuild, _) = cache_mode();
     if rebuild
@@ -1578,6 +1596,9 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
         }
     }
     assert merged is not None;
+    if sys.platform == "win32" {
+        link_win_ir_floors(plan, merged);
+    }
     if env_na_debug() {
         sys.stderr.write(
             f"[jit] {len(plan.units)} unit(s), inits {plan.init_symbols()}, "

@@ -9971,6 +9971,7 @@ graph import compiler.backends.native {
             outline_atomics_archive,
             write_symbol_map
         },
+        link_plan.link_win_ir_floors { WIN_IR_FLOORS, win_ir },
         wasm_build { NativeLinkError, WasmLinkJob, link_wasm_module },
     ]
     posix_floor --> link_glue.link_glue_ir { posix_floor_ir }
@@ -10002,7 +10003,10 @@ graph import compiler.backends.native {
         wasm_build._link_wasm_libc { WASM_HOST_ABI },
         wasm_build.emit_wasm_from_ir { WASM_HOST_ABI, WASM_HOST_MODULE },
     ]
-    win_floor ++> native_link { win_import_dll, win_import_name }
+    win_floor ++> [
+        link_plan.link_win_ir_floors { win_import_dll },
+        native_link { win_import_dll, win_import_name },
+    ]
     win_floor --> [
         link_glue.link_glue_ir { win_floor_ir },
         link_plan.jit_engine { win_import_dll, win_import_name },
