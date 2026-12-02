@@ -439,10 +439,11 @@ impl stage_tree(
                 copy_file(os.path.join(python_lib, name), os.path.join(lib_dst, name));
             }
         }
+        dlls = os.path.join(python_lib, "DLLs");
         copy_tree(
-            os.path.join(python_lib, "DLLs"),
+            dlls,
             os.path.join(lib_dst, "DLLs"),
-            lambda (p: str) -> bool { p.endswith(".pdb"); }
+            lambda (p: str) -> bool { skip_windows_stage(dlls, p); }
         );
     }
     dynload = os.path.join(lib_dst, f"python{py_ver()}", "lib-dynload");
@@ -480,7 +481,12 @@ impl stage_stdlib(python_lib: str, lib_dst: str) {
         if file_exists(os.path.join(python_lib, libpython_dll()))
         else f"python{py_ver()}";
     stdlib_dst = os.path.join(lib_dst, stdlib_name);
-    copy_tree(os.path.join(python_lib, stdlib_name), stdlib_dst, skip_none);
+    stdlib_src = os.path.join(python_lib, stdlib_name);
+    skip_fn = skip_none;
+    if stdlib_name == "Lib" {
+        skip_fn = lambda (p: str) -> bool { skip_windows_stage(stdlib_src, p); };
+    }
+    copy_tree(stdlib_src, stdlib_dst, skip_fn);
     for d in STDLIB_PRUNE {
         delete_tree(os.path.join(stdlib_dst, d));
     }
@@ -490,6 +496,12 @@ impl stage_stdlib(python_lib: str, lib_dst: str) {
             delete_tree(full);
         }
     }
+}
+
+impl skip_windows_stage(src_dir: str, p: str) -> bool {
+    name = p.rsplit("/", 1)[-1];
+    return (name.endswith(".pdb") or name in WIN_STAGE_SKIP)
+        and os.path.isfile(os.path.join(src_dir, p));
 }
 
 impl precompile_pyc(py: str, stage: str) {

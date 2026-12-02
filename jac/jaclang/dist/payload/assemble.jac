@@ -22,6 +22,7 @@ glob PAYLOAD_ZSTD_LEVEL: int = 19,
          "tkinter",
          "lib2to3"
      ),
+     WIN_STAGE_SKIP: tuple[str, ...] = ("tcl86t.dll", "tk86t.dll", "_tkinter.pyd"),
      ENTRY_POINTS_TXT: str = (
          "[jac.modules]\n"
          "desktop = jaclang.client.desktop_plugin_config:desktop_sdk_path\n"
@@ -95,6 +96,7 @@ def stage_tree(
 );
 
 def stage_stdlib(python_lib: str, lib_dst: str);
+def skip_windows_stage(src_dir: str, p: str) -> bool;
 def precompile_pyc(py: str, stage: str);
 def stage_floor(python_dir: str, stage: str);
 def stage_musl(musl_dir: str, stage: str);

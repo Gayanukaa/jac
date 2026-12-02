@@ -535,6 +535,68 @@ test "a Windows pbs tree stages the layout the fused runtime loads" {
     }
 }
 
+test "a Windows pbs tree stages no .pdb and no Tcl/Tk binaries" {
+    import from jaclang.dist.payload.assemble { stage_tree }
+    with tempfile.TemporaryDirectory() as base {
+        pbs = os.path.join(base, "pbs");
+        dll = f"python{py_ver().replace('.', '')}.dll";
+        for rel in (
+            "install/python.exe",
+            "install/" + dll,
+            "install/DLLs/_ssl.pyd",
+            "install/DLLs/tcl86t.dll",
+            "install/DLLs/tk86t.dll",
+            "install/DLLs/_tkinter.pyd",
+            "install/DLLs/_tkinter.pdb",
+            "install/Lib/os.py",
+            "install/Lib/odd.pdb/keep.py",
+            "install/Lib/venv/scripts/nt/venvlauncher.exe",
+            "install/Lib/venv/scripts/nt/venvlauncher.pdb",
+            "install/Lib/venv/scripts/nt/venvwlauncher.pdb",
+            "licenses/LICENSE.txt"
+        ) {
+            wf(pbs, rel, b"x");
+        }
+        site = os.path.join(base, "site");
+        wf(site, "_jac_finder.py", b"finder\n");
+        stage = os.path.join(base, "stage");
+        stage_tree(pbs, site, stage, [], None);
+        py = os.path.join(stage, "python");
+        for rel in (
+            "DLLs/_ssl.pyd",
+            "Lib/os.py",
+            "Lib/odd.pdb/keep.py",
+            "Lib/venv/scripts/nt/venvlauncher.exe"
+        ) {
+            assert os.path.isfile(os.path.join(py, rel)) , f"missing python/{rel}";
+        }
+        staged = [
+            os.path.join(cur, name) for (cur, _dirs, names) in os.walk(py)
+            for name in names
+        ];
+        stray = [
+            p
+            for p in staged
+            if p.endswith(".pdb")
+                or os.path.basename(p) in ("tcl86t.dll", "tk86t.dll", "_tkinter.pyd")
+        ];
+        assert not stray , stray;
+    }
+}
+
+test "a POSIX pbs tree keeps its .pdb-named files" {
+    import from jaclang.dist.payload.assemble { stage_stdlib }
+    with tempfile.TemporaryDirectory() as base {
+        lib = os.path.join(base, "lib");
+        stdlib = f"python{py_ver()}";
+        wf(lib, f"{stdlib}/os.py", b"x");
+        wf(lib, f"{stdlib}/pdb.pdb", b"x");
+        dst = os.path.join(base, "dst");
+        stage_stdlib(lib, dst);
+        assert os.path.isfile(os.path.join(dst, stdlib, "pdb.pdb"));
+    }
+}
+
 test "assemble_site bundles a content-keyed shim under the canonical name" {
     base = tempfile.mkdtemp(prefix="jac-payload-shim-");
     try {
