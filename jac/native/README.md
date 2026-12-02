@@ -34,6 +34,14 @@ release's C++ standard library: macOS uses Apple `clang++`/libc++; Linux uses
 libstdc++, not libc++ as LLVM 20 was -- a `link_libcpp` shim leaves LLVM's
 `std::__1::*` API calls unresolved against the release's `std::__cxx11::*`).
 
+On Windows the shim is `jacllvm.dll`, linked with `zig c++ -target
+x86_64-windows-gnu` against the mingw-w64 libc++ slice (`windowsShim` in
+`build.zig`). `-DHAVE_DECLSPEC_DLL` makes `core.h` export the API with
+`__declspec(dllexport)`. That slice is built with zlib and zstd, so `fetch-llvm`
+also fetches the static `libz.a` and `libzstd.a` pinned under `host_libs` in
+`bootstrap/pins.json`. `mingw_compat.cpp` is first-party, not llvmlite code. It
+gives the slice's `_setjmp` import a target, because ucrtbase has no `_setjmp`.
+
 `zig build jacllvm` builds just the shim (`jac/zig-out/lib/libjacllvm.so`, 310
 `LLVMPY_*` symbols) and places it at
 `jaclang/compiler/backends/native/llvm/libjacllvm.so` (gitignored) so the editable

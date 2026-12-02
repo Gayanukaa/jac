@@ -190,7 +190,10 @@ pub fn build(b: *std.Build) void {
 
     const tool = JacTool{
         .b = b,
-        .python = b.fmt("{s}/python/install/bin/python{s}", .{ host_python_dir, pins.pyMinor(b) }),
+        .python = if (b.graph.host.result.os.tag == .windows)
+            b.fmt("{s}/python/install/python.exe", .{host_python_dir})
+        else
+            b.fmt("{s}/python/install/bin/python{s}", .{ host_python_dir, pins.pyMinor(b) }),
         .root = root,
         .build_python = &fetch_host.step,
         .fetch_typeshed = &fetch_ts.step,
@@ -282,6 +285,7 @@ pub fn build(b: *std.Build) void {
     // (libzstd.a, libcrypto.a, ...) the stub static-links. Assembling the
     // payload runs that tree's interpreter (ensurepip, pip, the precompile),
     // so a binary is built on its own platform.
+    const bin_name = if (target.result.os.tag == .windows) "jac.exe" else "jac";
     const python_dir = b.pathFromRoot(b.fmt(".pbs-build/{s}", .{osarch}));
     const python_tree = b.fmt("{s}/python", .{python_dir});
     const fetch_target: *std.Build.Step = if (std.mem.eql(u8, osarch, host_osarch)) &fetch_host.step else &b.addFail(
@@ -304,7 +308,7 @@ pub fn build(b: *std.Build) void {
     addTreeInputs(b, build_stub, "jaclang");
     build_stub.addFileInput(b.path("launcher/launcher.jac"));
     b.step("stub", "Build just the launcher stub (no payload)")
-        .dependOn(&b.addInstallBinFile(stub, "jac").step);
+        .dependOn(&b.addInstallBinFile(stub, bin_name).step);
 
     // --- runtime payload: -Dpayload override, else mkpayload ---------------
     // The stub catalog (pre-resolved typeshed types) is a second mkpayload
@@ -384,7 +388,8 @@ pub fn build(b: *std.Build) void {
             const fetch_bun = tool.run("payload", &.{ "fetch-bun", osarch, bun_dir });
             fetch_bun.has_side_effects = true;
             mk.step.dependOn(&fetch_bun.step);
-            mk.addArg(b.fmt("--bun={s}/bun", .{bun_dir}));
+            const bun_exe = if (target.result.os.tag == .windows) "bun.exe" else "bun";
+            mk.addArg(b.fmt("--bun={s}/{s}", .{ bun_dir, bun_exe }));
         } else {
             const fetch_bun = tool.run("payload", &.{ "fetch-bun", host_osarch, b.fmt("{s}/jaclang/client/_bun", .{link_dir.?}) });
             fetch_bun.has_side_effects = true;
@@ -459,7 +464,7 @@ pub fn build(b: *std.Build) void {
     if (stubcat_region) |region| {
         pack.addFileArg(region);
     }
-    b.getInstallStep().dependOn(&b.addInstallBinFile(jac, "jac").step);
+    b.getInstallStep().dependOn(&b.addInstallBinFile(jac, bin_name).step);
 }
 
 /// Register every bundled source file under `sub_path` as a content-hashed input
@@ -527,6 +532,11 @@ fn osArchString(t: std.Target) ?[]const u8 {
             .aarch64 => "linux-aarch64",
             else => null,
         },
+        .windows => switch (t.cpu.arch) {
+            .x86_64 => "windows-x86_64",
+            .aarch64 => "windows-aarch64",
+            else => null,
+        },
         else => null,
     };
 }
@@ -580,10 +590,11 @@ fn addLlvmShim(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     // release switched from libc++ (LLVM 20) to libstdc++, so a Zig `link_libcpp`
     // (libc++) shim leaves LLVM's `std::__1::*` API calls unresolved against the
     // release's `std::__cxx11::*` archives (#6925 follow-up).
-    const bin: std.Build.LazyPath = if (target.result.os.tag == .macos)
-        macosShim(b, target, optimize, &dir, llvm_dir, libdir, &shim_srcs, &shim_flags)
-    else
-        linuxShim(b, target, optimize, &dir, llvm_dir, libdir, &shim_srcs, &shim_flags);
+    const bin: std.Build.LazyPath = switch (target.result.os.tag) {
+        .macos => macosShim(b, target, optimize, &dir, llvm_dir, libdir, &shim_srcs, &shim_flags),
+        .windows => windowsShim(b, target, optimize, &dir, llvm_dir, libdir, &shim_srcs, &shim_flags),
+        else => linuxShim(b, target, optimize, &dir, llvm_dir, libdir, &shim_srcs, &shim_flags),
+    };
 
     // Also write the built shim back into the source tree (gitignored) so the
     // editable dev loop -- which runs jaclang from source, not from the binary's
@@ -760,6 +771,54 @@ fn linuxShim(
         cc.addArg("-Wl,--exclude-libs,ALL");
     cc.addArg("-o");
     return cc.addOutputFileArg("libjacllvm.so");
+}
+
+/// Windows: `zig c++` for mingw-w64 on the UCRT, the libc++ slice's C++ ABI.
+fn windowsShim(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    dir: *std.Io.Dir,
+    llvm_dir: []const u8,
+    libdir: []const u8,
+    shim_srcs: []const []const u8,
+    shim_flags: []const []const u8,
+) std.Build.LazyPath {
+    const io = b.graph.io;
+    const cc = b.addSystemCommand(&.{ b.graph.zig_exe, "c++" });
+    cc.addArgs(&.{ "-target", b.fmt("{s}-windows-gnu", .{@tagName(target.result.cpu.arch)}) });
+    switch (target.query.cpu_model) {
+        .explicit => |m| cc.addArg(b.fmt("-mcpu={s}", .{m.name})),
+        else => cc.addArg("-mcpu=baseline"),
+    }
+    cc.addArg("-shared");
+    cc.addArg(switch (optimize) {
+        .Debug => "-O0",
+        .ReleaseSafe => "-O2",
+        .ReleaseFast => "-O3",
+        .ReleaseSmall => "-Oz",
+    });
+    cc.addArgs(&.{ "-fvisibility=hidden", "-fvisibility-inlines-hidden" });
+    cc.addArgs(shim_flags);
+    // core.h then exports LLVMPY_* via __declspec(dllexport); no export list.
+    cc.addArg("-DHAVE_DECLSPEC_DLL");
+    cc.addArg(b.fmt("-I{s}/include", .{llvm_dir}));
+    for (shim_srcs) |f| cc.addFileArg(b.path(b.fmt("native/{s}", .{f})));
+    cc.addFileArg(b.path("native/mingw_compat.cpp"));
+    var it = dir.iterate();
+    while (it.next(io) catch @panic("jacllvm: lib iterate failed")) |entry| {
+        if (entry.kind != .file) continue;
+        if (shimArchive(entry.name)) {
+            cc.addFileArg(.{ .cwd_relative = b.fmt("{s}/{s}", .{ libdir, entry.name }) });
+        }
+    }
+    // This slice is built with zlib and zstd on (llvm-slice llvm/windows.sh).
+    for (pins.hostLibs(b, osArchString(target.result))) |f| {
+        cc.addFileArg(.{ .cwd_relative = b.fmt("{s}/{s}", .{ llvm_dir, f }) });
+    }
+    cc.addArgs(&.{ "-lpsapi", "-lshell32", "-lole32", "-luuid", "-ladvapi32", "-lws2_32", "-lntdll" });
+    cc.addArg("-o");
+    return cc.addOutputFileArg("jacllvm.dll");
 }
 
 /// macOS link path for the LLVMPY_* shim. Zig 0.16 cannot link LLVM's official
