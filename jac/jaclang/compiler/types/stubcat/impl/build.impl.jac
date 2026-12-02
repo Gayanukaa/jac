@@ -88,7 +88,11 @@ impl jac_internal_stub_files(pkg_dir: str) -> list[tuple[str, str]] {
 }
 
 impl _rss_mb -> int {
-    import resource;
+    try {
+        import resource;
+    } except ImportError {
+        return 0;
+    }
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss;
     return int(usage // (1024 * 1024))
         if sys.platform == "darwin"

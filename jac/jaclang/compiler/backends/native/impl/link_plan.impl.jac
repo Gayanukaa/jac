@@ -1588,7 +1588,17 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
     symbols: dict[str, int] = {};
     symbol_lib = plan.clib_symbol_lib();
     for symbol in undefined_functions(merged) {
-        lib_path = symbol_lib.get(symbol);
+        declared = symbol_lib.get(symbol);
+        lib_path = declared;
+        c_name = symbol;
+        if sys.platform == "win32" {
+            import from jaclang.compiler.backends.native.win_floor {
+                win_import_dll,
+                win_import_name
+            }
+            lib_path = win_import_dll(symbol, lib_path);
+            c_name = win_import_name(symbol);
+        }
         if lib_path is None or lib_path in ("libc.so", "libc.dylib", "c.dll") {
             continue;
         }
@@ -1597,9 +1607,12 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
         }
         try {
             address = ctypes.cast(
-                getattr(libraries[lib_path], symbol), ctypes.c_void_p
+                getattr(libraries[lib_path], c_name), ctypes.c_void_p
             ).value;
         } except AttributeError {
+            if sys.platform == "win32" and declared is None {
+                continue;
+            }
             raise LinkPlanError(f"C symbol '{symbol}' not found in '{lib_path}'");
         }
         if address is None {

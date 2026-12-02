@@ -26,7 +26,10 @@ impl entry_preamble_ir(spec: GlueSpec) -> str {
             0, f"  store atomic i8 1, ptr @{RC_THREADED_SYMBOL} monotonic, align 1"
         );
     }
-    if spec.shared and spec.platform == "pe" {
+    if (spec.shared and spec.platform == "pe")
+        or (
+            spec.platform == "jit" and triple_osarch(spec.triple).startswith("windows")
+        ) {
         calls.insert(0, "  call void @__jac_win_floor_init()");
     }
     name = SHARED_INIT_SYMBOL if spec.shared else ENTRY_SYMBOL;
