@@ -328,7 +328,8 @@ impl _to_stderr(line: str) {
 impl _announce(artifact: Artifact, resolution: Resolution) {
     if artifact.name in _ANNOUNCED
         or artifact.kind != ArtifactKind.ACCELERATOR
-        or artifact.release == ReleasePolicy.FLOOR {
+        or artifact.release == ReleasePolicy.FLOOR
+        or not artifact.host_supported() {
         return;
     }
     _ANNOUNCED.add(artifact.name);
