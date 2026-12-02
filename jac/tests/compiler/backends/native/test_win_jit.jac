@@ -161,9 +161,11 @@ test "a win32 jit links the zlib and bz2 floors in place of missing dlls" {
     assert all(win_import_dll(name, None) == "ucrtbase.dll" for name in left) , left;
 }
 
-test "an aarch64 pe floor carries the arm64 setjmp pair and assembles" {
+test "an aarch64 pe floor carries arm64 setjmp, longjmp and __chkstk, and assembles" {
     arm = win_floor_ir("aarch64-pc-windows-msvc");
     assert "stp x19, x20, [x0, #0]" in arm and "movq" not in arm;
+    assert "__chkstk:" in arm
+        and "__chkstk:" not in win_floor_ir("x86_64-pc-windows-msvc");
     assert "movq %rbx, 0(%rcx)" in win_floor_ir("x86_64-pc-windows-msvc");
     llvm.initialize_all_targets();
     llvm.initialize_all_asmprinters();

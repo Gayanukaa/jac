@@ -58,6 +58,17 @@ impl _win_jmp_ir(triple: str = "") -> str {
             "ldp d14, d15, [x0, #152]",
             "cmp w1, #0",
             "csinc w0, w1, wzr, ne",
+            "ret",
+            ".globl __chkstk",
+            ".p2align 2",
+            "__chkstk:",
+            "lsl x16, x15, #4",
+            "mov x17, sp",
+            "1:",
+            "sub x17, x17, #4096",
+            "subs x16, x16, #4096",
+            "ldr xzr, [x17]",
+            "b.gt 1b",
             "ret"
         ];
         return "".join([f'module asm "{line}"\n' for line in lines]) + "\n";
