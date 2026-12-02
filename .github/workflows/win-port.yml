@@ -19,6 +19,7 @@ jobs:
   dev-kit:
     if: github.repository_owner == 'Gayanukaa'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -150,6 +151,7 @@ jobs:
   dev-precompile:
     if: github.repository_owner == 'Gayanukaa'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     needs: dev-kit
     strategy:
       fail-fast: false
@@ -225,6 +227,7 @@ jobs:
     if: github.repository_owner == 'Gayanukaa'
     needs: [dev-kit, dev-precompile]
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -287,6 +290,7 @@ jobs:
     if: github.repository_owner == 'Gayanukaa'
     needs: [dev-kit, dev-precompile]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/jac-kit
@@ -302,6 +306,18 @@ jobs:
           jac build hello.jac --native --target-triple windows-x86_64 -o hello.exe
           jac build probelib.jac --native --lib --target-triple windows-x86_64 -o probelib.dll
           cp hello.exe probelib.dll "$RUNNER_TEMP/pe/"
+
+      # PE C floors: zlib/bz2/zstd/rand_s from IR floors, sqlite3 from winsqlite3.
+      - name: Cross-build the C-floor fixtures
+        working-directory: .github/win-port/probes
+        run: |
+          set -euo pipefail
+          F=../../../jac/tests/compiler/backends/native/fixtures
+          for n in pe_clibs pe_sqlite; do
+            cp "$F/$n.jac" .
+            jac build "$n.jac" --native --target-triple windows-x86_64 -o "$n.exe"
+            cp "$n.exe" "$RUNNER_TEMP/pe/"
+          done
 
       # Same invocation as jac/build.zig's stub step, plus the target.
       - name: Cross-build the launcher stub
@@ -323,14 +339,16 @@ jobs:
     if: github.repository_owner == 'Gayanukaa'
     needs: pe-build
     runs-on: windows-latest
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
     env:
-      # Each line: <dll> TAB <name>; a name the DLL does not export fails too.
+      # Rows are <dll> TAB <name>; EXTRA_DLLS widens the allow list per step.
       CHECK_IMPORTS: |
         import ctypes, os, sys
         ok = {"ucrtbase.dll", "kernel32.dll"}
+        ok |= {d.lower() for d in os.environ.get("EXTRA_DLLS", "").split()}
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.GetProcAddress.restype = ctypes.c_void_p
         k32.GetProcAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
@@ -368,6 +386,21 @@ jobs:
           printf '%s\n' "$out"
           grep -qx 'hello from jac on windows' <<<"$out"
           grep -qx 'sum = 10' <<<"$out"
+
+      - name: Run the C-floor fixtures
+        working-directory: pe
+        run: |
+          set -euo pipefail
+          out="$(./pe_clibs.exe | tr -d '\r')"
+          printf '%s\n' "$out"
+          grep -qx '103547413 907060870' <<<"$out"
+          grep -qx '1200 True' <<<"$out"
+          grep -qx 'True' <<<"$out"
+          grep -qx 'hello from zstd on windows' <<<"$out"
+          grep -qx '16 6' <<<"$out"
+          out="$(./pe_sqlite.exe | tr -d '\r')"
+          printf '%s\n' "$out"
+          grep -qE '^[[(]2,?[])]$' <<<"$out"
 
       - name: Load probelib.dll through ctypes
         working-directory: pe
@@ -408,20 +441,23 @@ jobs:
             cut -f1 "$f.imports" | sort | uniq -c
           done
 
-      - name: Check hello.exe and probelib.dll imports
+      - name: Check hello, probelib, pe_clibs and jac-stub imports
         working-directory: pe
-        run: python -I -c "$CHECK_IMPORTS" hello.exe.imports probelib.dll.imports
+        run: >-
+          python -I -c "$CHECK_IMPORTS" hello.exe.imports probelib.dll.imports
+          pe_clibs.exe.imports jac-stub.exe.imports
 
-      # Expected to fail until M2 adds the missing floor names.
-      - name: Check jac-stub.exe imports
-        continue-on-error: true
+      - name: Check pe_sqlite.exe imports
         working-directory: pe
-        run: python -I -c "$CHECK_IMPORTS" jac-stub.exe.imports
+        env:
+          EXTRA_DLLS: winsqlite3.dll
+        run: python -I -c "$CHECK_IMPORTS" pe_sqlite.exe.imports
 
-  # Phase 0 bootstrap signal (jac-windows-port skill, section 5).
+  # zig build test on a Windows host: the bootstrap seeds build and pass.
   win-bootstrap:
     if: github.repository_owner == 'Gayanukaa'
     runs-on: windows-latest
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - name: Keep LF line endings
@@ -436,3 +472,107 @@ jobs:
         working-directory: jac
         shell: bash
         run: zig build test --summary all
+
+  # Same build as build-binaries.yml's dev channel (DTARGET empty, host-native).
+  win-jac:
+    if: github.repository_owner == 'Gayanukaa'
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # hashFiles keys and pins.json reads need the LF bytes git stores.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+
+      - name: Restore the Windows Python tree and LLVM slice
+        id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            jac/.pbs-build/windows-x86_64
+            jac/.llvm-build
+          key: win-port-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/bootstrap/pins.json') }}
+
+      - name: Cache the Zig package store
+        uses: actions/cache@v4
+        with:
+          path: .zig-cache/p
+          key: zig-pkgs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/build.zig.zon') }}
+          restore-keys: |
+            zig-pkgs-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Set up Zig 0.16.0
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+
+      - name: Fetch LLVM for the jacllvm shim
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        working-directory: jac
+        run: zig build fetch-llvm --summary all
+
+      - name: Build jac.exe
+        working-directory: jac
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONFAULTHANDLER: "1"
+        run: |
+          zig build --summary all
+          ls -l zig-out/bin/jac.exe
+
+      - name: Save the Windows Python tree and LLVM slice
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            jac/.pbs-build/windows-x86_64
+            jac/.llvm-build
+          key: win-port-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/bootstrap/pins.json') }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-port-jac-exe
+          path: jac/zig-out/bin/jac.exe
+          retention-days: 7
+          if-no-files-found: error
+
+      # --version; run (multi-arg print, raise/catch); build --native; check.
+      - name: Smoke-test jac.exe
+        run: bash .github/win-port/smoke.sh jac/zig-out/bin/jac.exe
+
+  # scripts/test_install_ps1.ps1 serves the artifact from a 127.0.0.1 mirror.
+  win-install-ps1:
+    if: github.repository_owner == 'Gayanukaa'
+    needs: win-jac
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [pwsh, powershell]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    name: win-install-ps1 (${{ matrix.shell }})
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-port-jac-exe
+          path: ${{ runner.temp }}/jacbin
+
+      - name: Show the host version
+        run: $PSVersionTable
+
+      # A -File child exits 1 on a throw or a failed assert, 0 otherwise.
+      - name: Run test_install_ps1.ps1 in this shell
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'jacbin\jac.exe'
+          $shellExe = (Get-Process -Id $PID).Path
+          & $shellExe -NoProfile -ExecutionPolicy Bypass -File scripts\test_install_ps1.ps1 -Binary $bin -Shells '${{ matrix.shell }}'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

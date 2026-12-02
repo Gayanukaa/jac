@@ -23,6 +23,14 @@ on:
         required: false
         default: false
         type: boolean
+      windows:
+        description: >-
+          Also run scripts/install.ps1 on windows-latest under Windows
+          PowerShell 5.1 and PowerShell 7. Off until a release ships a
+          jac-*-windows-x86_64 asset; the existing legs do not change.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -138,3 +146,67 @@ jobs:
             exit 1
           fi
           echo "PASS: jac removed"
+
+  installer-windows:
+    if: inputs.windows
+    name: installer (windows-latest, windows-x86_64, ${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/seal-checkout
+
+      - name: Require a native binary asset on the latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          assets=""
+          for attempt in 1 2 3 4 5; do
+            if assets="$(gh release view --repo "$GITHUB_REPOSITORY" \
+                 --json assets --jq '.assets[].name')"; then
+              break
+            fi
+            if [ "$attempt" = 5 ]; then
+              echo "::error::Could not read the latest GitHub Release after 5 tries."
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+          if ! grep -q "jac-.*-windows-x86_64$" <<<"$assets"; then
+            echo "::error::Latest GitHub Release has no jac-*-windows-x86_64 asset."
+            exit 1
+          fi
+
+      # install.ps1 appends its bin dir to GITHUB_PATH for the later steps.
+      - name: "install: download + run the binary"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File ./scripts/install.ps1
+
+      - name: "install: verify jac"
+        run: |
+          (Get-Command jac).Source
+          jac --version
+
+      - name: "install: run a test program"
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'test_install.jac'
+          Set-Content -LiteralPath $f -Value 'with entry { print("hello from the jac binary"); }'
+          jac $f
+
+      - name: "install: uninstall"
+        run: ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File ./scripts/install.ps1 -Uninstall
+
+      - name: "install: verify removal"
+        run: |
+          $jac = Join-Path $env:LOCALAPPDATA 'Programs\jac\bin\jac.exe'
+          if (Test-Path -LiteralPath $jac) { throw "FAIL: $jac still present" }
+          'PASS: jac removed'
