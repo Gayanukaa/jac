@@ -365,12 +365,14 @@ jobs:
           [ "$RUNNER_OS" = "macOS" ] && EXT=dylib
           [ "$RUNNER_OS" = "Windows" ] && EXT=dll
           ASSET="libjacllvm-${{ matrix.platform }}-${SHIM_KEY}.${EXT}"
+          # Windows Git Bash has sha256sum, not shasum; it marks binary mode " *".
+          SHA256="shasum -a 256"; command -v shasum >/dev/null || SHA256=sha256sum
           mkdir -p .shim-fetch
           if gh release download deps --repo "$GITHUB_REPOSITORY" \
                --pattern "$ASSET" --pattern "$ASSET.sha256" \
                --dir .shim-fetch --clobber 2>/dev/null \
              && [ -f ".shim-fetch/$ASSET" ] && [ -f ".shim-fetch/$ASSET.sha256" ] \
-             && ( cd .shim-fetch && shasum -a 256 -c "$ASSET.sha256" ); then
+             && ( cd .shim-fetch && $SHA256 -c "$ASSET.sha256" ); then
             echo "hit=true" >> "$GITHUB_OUTPUT"
             echo "file=$GITHUB_WORKSPACE/.shim-fetch/$ASSET" >> "$GITHUB_OUTPUT"
           else
@@ -718,10 +720,11 @@ jobs:
           set -euo pipefail
           ASSET="${{ steps.shim-fetch.outputs.asset }}"
           mkdir -p dist-shim
+          SHA256="shasum -a 256"; command -v shasum >/dev/null || SHA256=sha256sum
           SHIM_DIR=jac/jaclang/compiler/backends/native/llvm
           SHIM="$(ls "$SHIM_DIR" | grep -xE '(lib)?jacllvm\.(so|dylib|dll)' | head -n1)"
           cp "$SHIM_DIR/$SHIM" "dist-shim/$ASSET"
-          ( cd dist-shim && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
+          ( cd dist-shim && $SHA256 "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
           gh release create deps --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Prebuilt build dependencies (rolling)" \
             --notes "Content-addressed prebuilt build artifacts (LLVMPY shims). Consumed by build-binaries.yml; not for direct download." \
@@ -742,11 +745,12 @@ jobs:
           mkdir -p dist
           BIN=zig-out/bin/jac
           [ "$RUNNER_OS" = "Windows" ] && BIN=zig-out/bin/jac.exe
+          SHA256="shasum -a 256"; command -v shasum >/dev/null || SHA256=sha256sum
           cp "$BIN" "dist/$ASSET"
           # No codesign on macOS: the payload tarball appended past the Mach-O
           # end fails codesign's strict validation; the zig linker's ad-hoc
           # signature is content-based and survives cp.
-          ( cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
+          ( cd dist && $SHA256 "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
 
       - name: Upload to GitHub Release
