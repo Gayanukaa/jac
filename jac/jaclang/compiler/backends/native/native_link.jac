@@ -1,4 +1,6 @@
+import hashlib;
 import os;
+import re;
 import shutil;
 import tempfile;
 
@@ -30,6 +32,9 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
      PE_LINK_MACHINE: dict[str, str] = {"x86_64": "x64", "aarch64": "arm64"},
      PE_EXE_ENTRY: str = "_jac_win_start",
      PE_DLL_ENTRY: str = "__jac_dll_main",
+     WIN_ZSTD_DLL: str = "zstd.dll",
+     WIN_ZSTD_IR_FILE: str = "win_zstd.ll",
+     WIN_ZSTD_IR_SHA256: str = "90fd4d9e51f5c00c73634e0f7d8647eb58e65362f650ddc6be3d7190a0648177",
      MUSL_CRT: tuple[str, ...] = ("crt1.o", "crti.o", "crtn.o"),
      MUSL_ARCHIVES: tuple[str, ...] = (
          "libc.a",
@@ -121,6 +126,14 @@ def macho_stub_symbols(
 ) -> dict[str, list[str]];
 
 def _link_macho(job: NativeLinkJob, work: str) -> list[str];
+
+def win_zstd_ir -> str;
+
+def win_zstd_names(ir: str) -> set[str];
+
+def _win_zstd_object(ir: str, triple: str) -> bytes;
+
+def _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes];
 
 def _link_pe(job: NativeLinkJob, work: str) -> list[str];
 
