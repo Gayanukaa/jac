@@ -11,7 +11,13 @@ import from jaclang.compiler.backends.native.link_glue {
     GlueUnit,
     entry_preamble_ir
 }
-import from jaclang.compiler.backends.native.link_plan { build_link_plan, jit_engine }
+import from jaclang.compiler.backends.native.link_plan {
+    build_link_plan,
+    jit_engine,
+    link_win_ir_floors,
+    undefined_functions
+}
+import jaclang.compiler.backends.native.llvm.binding as llvm;
 import from jaclang.compiler.backends.native.win_floor {
     win_import_dll,
     win_import_name
@@ -125,4 +131,31 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
         assert name in mapped.values() , (name, mapped);
     }
     assert ("ucrtbase.dll", "malloc") in seen , seen;
+}
+
+test "a win32 jit links the zlib and bz2 floors in place of missing dlls" {
+    bz2_args = "ptr null, ptr null, ptr null, i32 0, i32 0, i32 0, i32 0";
+    ir = "\n".join(
+        [
+            "declare i32 @compress2(ptr, ptr, ptr, i64, i32)",
+            "declare i32 @BZ2_bzBuffToBuffCompress(ptr, ptr, ptr, i32, i32, i32, i32)",
+            "declare ptr @malloc(i64)",
+            "define void @use() {",
+            "  %a = call i32 @compress2(ptr null, ptr null, ptr null, i64 0, i32 0)",
+            f"  %b = call i32 @BZ2_bzBuffToBuffCompress({bz2_args})",
+            "  %c = call ptr @malloc(i64 1)",
+            "  ret void",
+            "}"
+        ]
+    );
+    module = llvm.parse_assembly(ir);
+    module.triple = "x86_64-pc-windows-msvc";
+    libs = {"compress2": "z.dll", "BZ2_bzBuffToBuffCompress": "bz2.dll"};
+    plan: any = types.SimpleNamespace(
+        clib_symbol_lib=lambda -> dict[str, str] { return libs; }
+    );
+    assert link_win_ir_floors(plan, module) == ["bz2.dll", "z.dll"];
+    left = undefined_functions(module);
+    assert "compress2" not in left and "BZ2_bzBuffToBuffCompress" not in left , left;
+    assert all(win_import_dll(name, None) == "ucrtbase.dll" for name in left) , left;
 }

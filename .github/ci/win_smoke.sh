@@ -55,6 +55,27 @@ expect "caught boom" "$out"
 expect "caught bad 3" "$out"
 expect "finally" "$out"
 
+cat > clib.jac <<'EOF'
+import zlib;
+import bz2;
+
+with entry {
+    data = b"jac on windows " * 20;
+    print("zlib", zlib.decompress(zlib.compress(data)) == data);
+    print("bz2", bz2.decompress(bz2.compress(data)) == data);
+}
+EOF
+
+# zlib and bz2 have no Windows DLL; the JIT must link their IR floors.
+echo "== run clib.jac"
+out="$("$BIN" run clib.jac 2>&1 | tr -d '\r')"
+printf '%s\n' "$out"
+if grep -q 'did not lower' <<<"$out"; then
+  echo "::error::clib.jac fell back from the JIT"; exit 1
+fi
+expect "zlib True" "$out"
+expect "bz2 True" "$out"
+
 cat > hello.jac <<'EOF'
 with entry {
     print("hello from jac on windows");
