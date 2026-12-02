@@ -339,7 +339,7 @@ jobs:
             pe = os.path.basename(path).removesuffix(".imports")
             rows = [l.split("\t") for l in open(path).read().splitlines() if l]
             for dll in sorted({d.lower() for d, _ in rows}):
-                if dll not in ok and not dll.startswith("api-ms-win-crt-"):
+                if dll not in ok:
                     print(f"{pe}: DLL outside the allow list: {dll}")
                     bad += 1
             for dll, name in rows:
@@ -402,6 +402,7 @@ jobs:
               /DLL Name:/ { dll = $NF; next }
               dll != "" && NF == 0 { dll = ""; next }
               dll != "" && /Hint\/Ord/ { next }
+              dll != "" && /^[[:space:]]*vma:/ { next }
               dll != "" { print dll "\t" $NF }' > "$f.imports"
             echo "== $f: $(wc -l < "$f.imports") imports"
             cut -f1 "$f.imports" | sort | uniq -c

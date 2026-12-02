@@ -235,8 +235,16 @@ impl update_self(release: str, current: str, verbose: bool) -> int {
         os.chmod(str(tmp), mode);
         if plat == "windows" {
             aside = target.with_name(f"{target.name}.old");
+            n = 0;
+            while aside.exists() {
+                try {
+                    aside.unlink();
+                } except OSError {
+                    n += 1;
+                    aside = target.with_name(f"{target.name}.old.{n}");
+                }
+            }
             try {
-                aside.unlink(missing_ok=True);
                 os.replace(str(target), str(aside));
             } except OSError as e {
                 console.error(

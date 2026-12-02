@@ -49,8 +49,19 @@ class FeatureMap(`dict) {
 def get_default_triple -> str {
     with ffi.OutputString() as out {
         ffi.lib.LLVMPY_GetDefaultTargetTriple(out);
-        return str(out);
+        return msvc_host_triple(str(out));
     }
+}
+
+"""Map a MinGW host triple to its MSVC twin; jac links Windows PEs on the UCRT,
+and a MinGW image imports __main, which ucrtbase lacks."""
+def msvc_host_triple(triple: str) -> str {
+    parts = triple.lower().split("-");
+    mingw = parts[-1] == "mingw32" or (parts[-1] == "gnu" and "windows" in parts);
+    if mingw and parts[0] in ("x86_64", "aarch64") {
+        return f"{parts[0]}-pc-windows-msvc";
+    }
+    return triple;
 }
 
 """

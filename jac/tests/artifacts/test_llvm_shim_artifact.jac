@@ -45,10 +45,10 @@ test "a host without a pinned LLVM is a blocker that names the pin" {
         with patch.object(shim_path, "llvm_host", return_value="linux-x86_64") {
             assert shim_path.pinned_llvm_blocker(tmp) == "";
         }
-        with patch.object(shim_path, "llvm_host", return_value="win32-amd64") {
+        with patch.object(shim_path, "llvm_host", return_value="windows-x86_64") {
             why = shim_path.pinned_llvm_blocker(tmp);
         }
-        assert "win32-amd64" in why and "linux-x86_64" in why , why;
+        assert "windows-x86_64" in why and "linux-x86_64" in why , why;
     }
 }
 
