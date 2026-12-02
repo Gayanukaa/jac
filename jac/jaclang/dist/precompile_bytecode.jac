@@ -154,7 +154,11 @@ def main;
 
 def is_toolchain_package(package_dir: str) -> bool;
 
-def _shard_sources(jac_files: list[str]) -> (list[str] | None);
+def _shard_sources(
+    jac_files: list[str], env_var: str = "JAC_PRECOMPILE_SHARD"
+) -> (list[str] | None);
+
+def _fan_out_shards(jobs: int, units: int) -> None;
 
 def run_precompile(
     source_dir: str,
@@ -163,7 +167,8 @@ def run_precompile(
     finalize_only: bool = False,
     embed_src: bool = False,
     jobs_arg: str = "",
-    app: str = ""
+    app: str = "",
+    fan_out_ok: bool = False
 );
 
 with entry:__main__ {

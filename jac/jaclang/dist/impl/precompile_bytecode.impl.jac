@@ -1527,7 +1527,8 @@ impl main {
         finalize_only=finalize_only,
         embed_src=embed_src,
         jobs_arg=jobs_arg,
-        app=app_arg
+        app=app_arg,
+        fan_out_ok=True
     );
 }
 
@@ -1535,8 +1536,10 @@ impl is_toolchain_package(package_dir: str) -> bool {
     return os.path.realpath(package_dir) == os.path.realpath(jaclang_pkg_root());
 }
 
-impl _shard_sources(jac_files: list[str]) -> (list[str] | None) {
-    spec = os.environ.get("JAC_PRECOMPILE_SHARD", "").strip();
+impl _shard_sources(
+    jac_files: list[str], env_var: str = "JAC_PRECOMPILE_SHARD"
+) -> (list[str] | None) {
+    spec = os.environ.get(env_var, "").strip();
     if not spec {
         return jac_files;
     }
@@ -1552,6 +1555,74 @@ impl _shard_sources(jac_files: list[str]) -> (list[str] | None) {
     ];
 }
 
+impl _fan_out_shards(jobs: int, units: int) -> None {
+    import subprocess;
+    import tempfile;
+    started = time.monotonic();
+    shards = min(units, jobs * 4);
+    argv = [sys.executable] + sys.orig_argv[1:];
+    pending = list(range(1, shards + 1));
+    running: list[any] = [];
+    logs: dict[any, str] = {};
+    kept: list[str] = [];
+    nonzero = 0;
+    try {
+        while pending or running {
+            while pending and len(running) < jobs {
+                shard = pending.pop(0);
+                env = dict(os.environ);
+                env["JAC_PRECOMPILE_FANOUT"] = f"{shard}/{shards}";
+                log_path = os.path.join(
+                    tempfile.gettempdir(),
+                    f"jac-precompile-fanout-{os.getpid()}-{shard}of{shards}.log"
+                );
+                try {
+                    with open(log_path, "wb") as log {
+                        proc = subprocess.Popen(
+                            argv,
+                            env=env,
+                            stdin=subprocess.DEVNULL,
+                            stdout=log,
+                            stderr=subprocess.STDOUT
+                        );
+                    }
+                    running.append(proc);
+                    logs[proc] = log_path;
+                } except OSError {
+                    pending.clear();
+                }
+            }
+            for proc in list(running) {
+                if proc.poll() is not None {
+                    running.remove(proc);
+                    if proc.returncode != 0 {
+                        nonzero += 1;
+                        kept.append(logs[proc]);
+                    } else {
+                        try {
+                            os.unlink(logs[proc]);
+                        } except OSError {}
+                    }
+                }
+            }
+            time.sleep(0.2);
+        }
+    } finally {
+        for proc in running {
+            proc.kill();
+            proc.wait();
+        }
+    }
+    sys.stderr.write(
+        f"  [precompile] {shards} shards over {jobs} processes in "
+        f"{time.monotonic() - started:.1f}s ({nonzero} nonzero)\n"
+    );
+    for path in kept {
+        sys.stderr.write(f"  [precompile] failed shard log: {path}\n");
+    }
+    sys.stderr.flush();
+}
+
 impl run_precompile(
     source_dir: str,
     seal: bool = False,
@@ -1559,7 +1630,8 @@ impl run_precompile(
     finalize_only: bool = False,
     embed_src: bool = False,
     jobs_arg: str = "",
-    app: str = ""
+    app: str = "",
+    fan_out_ok: bool = False
 ) {
     require_exact_compiler_products();
     exclude_seed = seal or seal_compile;
@@ -1649,6 +1721,11 @@ impl run_precompile(
         );
     }
     jac_files = sharded;
+    fanout_child = sys.platform == "win32"
+        and bool(os.environ.get("JAC_PRECOMPILE_FANOUT"));
+    if fanout_child {
+        jac_files = _shard_sources(jac_files, "JAC_PRECOMPILE_FANOUT") or [];
+    }
 
     if not jac_files and not exclude_seed {
         console.print("  No .jac files to precompile.");
@@ -1657,32 +1734,34 @@ impl run_precompile(
 
     out_dir = precompiled_dir / pyver;
     out_dir.mkdir(parents=True, exist_ok=True);
-    (precompiled_dir / RESULT_NAME).unlink(missing_ok=True);
-
-    prune_stale_precompiled_dirs(precompiled_dir, pyver);
     pkg_path = Path(package_dir);
-    expected: set[str] = {
-        str(Path(p).relative_to(pkg_path).with_suffix(".jir")) for p in jac_files
-    };
-    keep_seeded = seal and pkg_name != "jaclang";
-    for old_jir in sorted(out_dir.rglob("*.jir")) {
-        rel_jir = old_jir.relative_to(out_dir);
-        if str(rel_jir) in expected {
-            continue;
-        }
-        source = pkg_path / rel_jir.with_suffix(".jac");
-        if keep_seeded and source.is_file() {
-            existing = old_jir.read_bytes();
-            with served_codespace(package_dir) {
-                seeded = precompiled_jir_matches_source(
-                    existing, str(source), package_root=package_dir
-                );
-            }
-            if seeded and embed_src == (read_debug_source(existing) is not None) {
+    if not fanout_child {
+        (precompiled_dir / RESULT_NAME).unlink(missing_ok=True);
+
+        prune_stale_precompiled_dirs(precompiled_dir, pyver);
+        expected: set[str] = {
+            str(Path(p).relative_to(pkg_path).with_suffix(".jir")) for p in jac_files
+        };
+        keep_seeded = seal and pkg_name != "jaclang";
+        for old_jir in sorted(out_dir.rglob("*.jir")) {
+            rel_jir = old_jir.relative_to(out_dir);
+            if str(rel_jir) in expected {
                 continue;
             }
+            source = pkg_path / rel_jir.with_suffix(".jac");
+            if keep_seeded and source.is_file() {
+                existing = old_jir.read_bytes();
+                with served_codespace(package_dir) {
+                    seeded = precompiled_jir_matches_source(
+                        existing, str(source), package_root=package_dir
+                    );
+                }
+                if seeded and embed_src == (read_debug_source(existing) is not None) {
+                    continue;
+                }
+            }
+            old_jir.unlink();
         }
-        old_jir.unlink();
     }
 
     raw_jobs = jobs_setting("precompile", jobs_arg);
@@ -1694,6 +1773,15 @@ impl run_precompile(
     );
     use_pool = (
         pool_available()
+        and not forced_serial(raw_jobs)
+        and workers > 1
+        and len(jac_files) > 1
+    );
+    fan_out = (
+        sys.platform == "win32"
+        and fan_out_ok
+        and not use_pool
+        and not fanout_child
         and not forced_serial(raw_jobs)
         and workers > 1
         and len(jac_files) > 1
@@ -1823,9 +1911,15 @@ impl run_precompile(
     if use_pool {
         pool.run();
     } else {
+        if fan_out {
+            _fan_out_shards(min(workers, len(jac_files)), len(jac_files));
+        }
         pool.run_inline();
     }
     _phase("unit pool");
+    if fanout_child {
+        precompile_exit(0);
+    }
     compiled = counts["compiled"];
     reused = counts["reused"];
     failed = counts["failed"];
