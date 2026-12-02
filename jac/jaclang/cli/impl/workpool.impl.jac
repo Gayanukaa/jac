@@ -619,6 +619,17 @@ impl memory_headroom_bytes(
             known.append(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"));
         } except (ValueError, OSError, AttributeError) {}
     }
+    import sys;
+    if not known and sys.platform == "win32" {
+        try {
+            import ctypes;
+            status = (ctypes.c_ulonglong * 8)();
+            status[0] = 64;
+            if getattr(ctypes.windll.kernel32, "GlobalMemoryStatusEx")(status) {
+                known.append(max(int(status[2]), int(status[1]) // 2));
+            }
+        } except (OSError, AttributeError, ValueError) {}
+    }
     return min(known) if known else 0;
 }
 

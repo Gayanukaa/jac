@@ -14,7 +14,8 @@ impl precompile(
         finalize_only=seal_finalize,
         embed_src=debug_src,
         jobs_arg=jobs,
-        app=app
+        app=app,
+        fan_out_ok=True
     );
     return 0;
 }
