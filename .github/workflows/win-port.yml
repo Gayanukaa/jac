@@ -304,6 +304,15 @@ jobs:
     needs: [dev-kit, dev-precompile]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, target: windows-x86_64 }
+          - { arch: aarch64, target: aarch64-pc-windows-msvc }
+    continue-on-error: ${{ matrix.arch == 'aarch64' }}
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/jac-kit
@@ -316,9 +325,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pe"
-          jac build hello.jac --native --target-triple windows-x86_64 -o hello.exe
-          jac build probelib.jac --native --lib --target-triple windows-x86_64 -o probelib.dll
-          cp hello.exe probelib.dll "$RUNNER_TEMP/pe/"
+          jac build hello.jac --native --target-triple "$TARGET" -o hello.exe
+          jac build excepts.jac --native --target-triple "$TARGET" -o excepts.exe
+          jac build probelib.jac --native --lib --target-triple "$TARGET" -o probelib.dll
+          cp hello.exe excepts.exe probelib.dll "$RUNNER_TEMP/pe/"
 
       # PE C floors: zlib/bz2/zstd/rand_s from IR floors, sqlite3 from winsqlite3.
       - name: Cross-build the C-floor fixtures
@@ -328,7 +338,7 @@ jobs:
           F=../../../jac/tests/compiler/backends/native/fixtures
           for n in pe_clibs pe_sqlite; do
             cp "$F/$n.jac" .
-            jac build "$n.jac" --native --target-triple windows-x86_64 -o "$n.exe"
+            jac build "$n.jac" --native --target-triple "$TARGET" -o "$n.exe"
             cp "$n.exe" "$RUNNER_TEMP/pe/"
           done
 
@@ -337,13 +347,13 @@ jobs:
         working-directory: jac/launcher
         run: |
           set -euo pipefail
-          jac build --native launcher.jac --target-triple windows-x86_64 -o jac-stub.exe
+          jac build --native launcher.jac --target-triple "$TARGET" -o jac-stub.exe
           cp jac-stub.exe "$RUNNER_TEMP/pe/"
           file "$RUNNER_TEMP"/pe/*
 
       - uses: actions/upload-artifact@v4
         with:
-          name: win-port-pe
+          name: win-port-pe-${{ matrix.arch }}
           path: ${{ runner.temp }}/pe
           retention-days: 7
           if-no-files-found: error
@@ -351,7 +361,15 @@ jobs:
   pe-run:
     if: github.repository_owner == 'Gayanukaa'
     needs: pe-build
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: windows-latest }
+          - { arch: aarch64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    # aarch64 is being brought up: its failures show but do not fail the run.
+    continue-on-error: ${{ matrix.arch == 'aarch64' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -388,8 +406,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: win-port-pe
+          name: win-port-pe-${{ matrix.arch }}
           path: pe
+
+      - name: Run excepts.exe (setjmp/longjmp floor)
+        working-directory: pe
+        run: |
+          set -euo pipefail
+          out="$(./excepts.exe | tr -d '\r')"
+          printf '%s\n' "$out"
+          grep -qx 'caught boom' <<<"$out"
+          grep -qx 'caught bad 3' <<<"$out"
+          grep -qx 'finally' <<<"$out"
 
       - name: Run hello.exe
         working-directory: pe
