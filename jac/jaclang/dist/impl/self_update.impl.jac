@@ -259,9 +259,18 @@ impl update_self(release: str, current: str, verbose: bool) -> int {
                 os.replace(str(aside), str(target));
                 raise;
             }
-            try {
-                aside.unlink();
-            } except OSError {}
+            prefix = f"{target.name}.old.";
+            stale = [aside]
+                + [
+                    p
+                    for p in target.parent.iterdir()
+                    if p.name.startswith(prefix) and p.name[len(prefix):].isdigit()
+                ];
+            for p in stale {
+                try {
+                    p.unlink();
+                } except OSError {}
+            }
         } else {
             os.replace(str(tmp), str(target));
         }
