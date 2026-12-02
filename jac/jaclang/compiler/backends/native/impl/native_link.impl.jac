@@ -437,13 +437,68 @@ impl _link_macho(job: NativeLinkJob, work: str) -> list[str] {
     return _run_lld(args, "Mach-O dylib" if job.shared else "Mach-O");
 }
 
+impl win_zstd_ir -> str {
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), WIN_ZSTD_IR_FILE);
+    with open(path, encoding="utf-8") as f {
+        ir = f.read();
+    }
+    digest = hashlib.sha256(ir.encode("utf-8")).hexdigest();
+    if digest != WIN_ZSTD_IR_SHA256 {
+        raise NativeLinkError(
+            f"{WIN_ZSTD_IR_FILE} sha256 is {digest}, expected WIN_ZSTD_IR_SHA256 "
+                + f"{WIN_ZSTD_IR_SHA256}; update the pin when regenerating it"
+        );
+    }
+    return ir;
+}
+
+impl win_zstd_names(ir: str) -> set[str] {
+    return set(re.findall(r"^define (?!internal|private)[^@]*@(ZSTD_\w+)\(", ir, re.M));
+}
+
+impl _win_zstd_object(ir: str, triple: str) -> bytes {
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    target = llvm.Target.from_triple(triple);
+    tm = target.create_target_machine(reloc="pic", codemodel="small");
+    module = llvm.parse_assembly(ir);
+    module.triple = triple;
+    module.data_layout = str(tm.target_data);
+    return tm.emit_object(module);
+}
+
+impl _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes] {
+    wanted: set[str] = set();
+    for sym in _undefined_symbols(job.objects) {
+        name = sym[len("__imp_"):] if sym.startswith("__imp_") else sym;
+        dll = win_import_dll(name, job.symbol_lib_map.get(name), crt);
+        if dll.lower() == WIN_ZSTD_DLL {
+            wanted.add(name);
+        }
+    }
+    if not wanted {
+        return job.objects;
+    }
+    ir = win_zstd_ir();
+    missing = sorted(wanted - win_zstd_names(ir));
+    if missing {
+        raise NativeLinkError(
+            f"zstd on Windows has only the decompressor; {', '.join(missing)} "
+                + "has no definition and no system DLL provides it"
+        );
+    }
+    return job.objects + [_win_zstd_object(ir, job.triple)];
+}
+
 impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
     arch = triple_arch_of(job.triple);
     machine = PE_MACHINE.get(arch);
     if machine is None {
         raise NativeLinkError(f"no PE target for {arch}");
     }
-    inputs = _write_objects(work, job.objects, ".obj");
+    crt = job.needed_libs[0] if job.needed_libs else "";
+    objects = _pe_objects(job, crt);
+    inputs = _write_objects(work, objects, ".obj");
     args = [
         "lld-link",
         f"/out:{job.output_path}",
@@ -462,9 +517,8 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
     } else {
         args.append(f"/entry:{PE_EXE_ENTRY}");
     }
-    crt = job.needed_libs[0] if job.needed_libs else "";
     by_dll: dict[str, list[str]] = {};
-    for sym in _undefined_symbols(job.objects) {
+    for sym in _undefined_symbols(objects) {
         name = sym[len("__imp_"):] if sym.startswith("__imp_") else sym;
         dll = win_import_dll(name, job.symbol_lib_map.get(name), crt);
         if name not in by_dll.setdefault(dll, []) {

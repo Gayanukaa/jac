@@ -18,7 +18,9 @@ import from jaclang.compiler.backends.native.native_link {
     NativeLinkJob,
     link_native,
     macho_stub_symbols,
-    musl_runtime
+    musl_runtime,
+    win_zstd_ir,
+    win_zstd_names
 }
 import from jaclang.compiler.backends.native.wasm_build { link_wasm_object }
 import from jaclang.compiler.backends.native.wasm_artifact {
@@ -91,6 +93,85 @@ test "a Windows executable cross-links with import libraries for its DLLs" {
         dlls = [d.lower() for d in _pe_import_dlls(raw)];
         assert "ucrtbase.dll" in dlls , dlls;
         assert "kernel32.dll" in dlls , dlls;
+    }
+}
+
+test "the Windows zstd decompressor IR serves the launcher and needs only the CRT" {
+    ir = win_zstd_ir();
+    launcher_names = {
+        "ZSTD_DCtx_setParameter",
+        "ZSTD_createDCtx",
+        "ZSTD_decompressStream_simpleArgs",
+        "ZSTD_freeDCtx",
+        "ZSTD_getErrorName",
+        "ZSTD_isError",
+        "ZSTD_versionNumber"
+    };
+    missing = launcher_names - win_zstd_names(ir);
+    assert not missing , f"win_zstd.ll lacks {sorted(missing)}";
+    declared = {
+        line.split("@", 1)[1].split("(", 1)[0]
+        for line in ir.splitlines()
+        if line.startswith("declare ") and "@llvm." not in line
+    };
+    crt = {"memcpy", "memmove", "memset", "malloc", "calloc", "free"};
+    extra = sorted(declared - crt);
+    assert not extra , f"win_zstd.ll needs more than ucrtbase: {extra}";
+    assert "target triple" not in ir , "the link names the target, not the IR";
+}
+
+test "a Windows link that needs zstd compression fails with a clear error" {
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    llvm.initialize_all_asmparsers();
+    triple = "x86_64-pc-windows-msvc";
+    module = llvm.parse_assembly(
+        "declare ptr @ZSTD_createCCtx()\n"
+            + "define ptr @mk() {\n"
+            + "  %c = call ptr @ZSTD_createCCtx()\n"
+            + "  ret ptr %c\n}\n"
+    );
+    module.triple = triple;
+    coff = llvm.Target.from_triple(triple).create_target_machine().emit_object(module);
+    with tempfile.TemporaryDirectory() as work {
+        job = NativeLinkJob(
+            platform="pe",
+            triple=triple,
+            output_path=os.path.join(work, "z.dll"),
+            shared=True,
+            objects=[coff],
+            symbol_lib_map={"ZSTD_createCCtx": "zstd.dll"}
+        );
+        try {
+            link_native(job);
+        } except NativeLinkError as e {
+            assert "ZSTD_createCCtx" in str(e) , str(e);
+            return;
+        }
+        raise AssertionError("the link accepted an undefined zstd compressor");
+    }
+}
+
+test "a Windows executable links zstd from win_zstd.ll, not from zstd.dll" {
+    with tempfile.TemporaryDirectory() as work {
+        out = os.path.join(work, "pe_zstd.exe");
+        built = subprocess.run(
+            jac_command(
+                "build",
+                "--native",
+                "--target-triple",
+                "x86_64-pc-windows-msvc",
+                os.path.join(FIXTURES, "pe_zstd.jac"),
+                "-o",
+                out
+            ),
+            capture_output=True,
+            text=True,
+            timeout=900
+        );
+        assert built.returncode == 0 , built.stdout[-800:] + built.stderr[-800:];
+        dlls = {d.lower() for d in _pe_import_dlls(Path(out).read_bytes())};
+        assert dlls == {"ucrtbase.dll", "kernel32.dll"} , dlls;
     }
 }
 
