@@ -555,7 +555,7 @@ jobs:
 
       # --version; run (multi-arg print, raise/catch); build --native; check.
       - name: Smoke-test jac.exe
-        run: bash .github/win-port/smoke.sh jac/zig-out/bin/jac.exe
+        run: bash .github/ci/win_smoke.sh jac/zig-out/bin/jac.exe
 
   # scripts/test_install_ps1.ps1 serves the artifact from a 127.0.0.1 mirror.
   win-install-ps1:

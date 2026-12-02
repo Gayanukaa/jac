@@ -158,7 +158,8 @@ jobs:
             {"os": "ubuntu-24.04", "platform": "linux-x86_64", "zig_target": "x86_64-linux-gnu.2.17"},
             {"os": "ubuntu-24.04-arm", "platform": "linux-aarch64", "zig_target": "aarch64-linux-gnu.2.17"},
             {"os": "macos-15",         "platform": "macos-aarch64", "zig_target": "aarch64-macos.14.0"},
-            {"os": "macos-15-intel",   "platform": "macos-x86_64",  "zig_target": "x86_64-macos.12.0", "manual": true}
+            {"os": "macos-15-intel",   "platform": "macos-x86_64",  "zig_target": "x86_64-macos.12.0", "manual": true},
+            {"os": "windows-2025",     "platform": "windows-x86_64", "manual": true}
           ]'
           if [ -n "${ONLY:-}" ]; then
             LEGS="$(jq -c --arg only "$ONLY" \
@@ -221,11 +222,20 @@ jobs:
     # -- all of them `needs: build` -- run while one platform is down. Legs
     # without the key resolve to false and keep vetoing as they always have.
     continue-on-error: ${{ matrix.optional || false }}
+    # Bash on every leg; on Windows that is Git Bash rather than pwsh.
+    defaults:
+      run:
+        shell: bash
     env:
       # -Dtarget flag for zig build: set on release-channel Linux legs, empty
       # (host-native) on the dev channel and macOS.
       DTARGET: ${{ inputs.channel != 'dev' && matrix.zig_target && format('-Dtarget={0}', matrix.zig_target) || '' }}
     steps:
+      # hashFiles keys and pins.json reads need the LF bytes git stores.
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       # Check out the commit the release resolved (release channel, when the
       # caller names one), else the release tag, else the pushed commit (dev
       # channel), so a recovery run after main advanced still builds the
@@ -269,7 +279,9 @@ jobs:
         id: shim-cache
         uses: actions/cache@v4
         with:
-          path: jac/jaclang/compiler/backends/native/llvm/libjacllvm.*
+          path: |
+            jac/jaclang/compiler/backends/native/llvm/libjacllvm.*
+            jac/jaclang/compiler/backends/native/llvm/jacllvm.dll*
           key: jac-shim-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/native/**', 'jac/build.zig', 'jac/build.zig.zon', 'jac/bootstrap/pins.json') }}
 
       # Keyed on bootstrap/pins.json to match the entries setup-jac seeds (the
@@ -351,6 +363,7 @@ jobs:
           set -euo pipefail
           EXT=so
           [ "$RUNNER_OS" = "macOS" ] && EXT=dylib
+          [ "$RUNNER_OS" = "Windows" ] && EXT=dll
           ASSET="libjacllvm-${{ matrix.platform }}-${SHIM_KEY}.${EXT}"
           mkdir -p .shim-fetch
           if gh release download deps --repo "$GITHUB_REPOSITORY" \
@@ -446,7 +459,12 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: |
           if [ "${{ steps.shim-fetch.outputs.hit }}" = "true" ]; then
-            PLACED="jaclang/compiler/backends/native/llvm/$(basename "${{ steps.shim-fetch.outputs.file }}" | sed -E 's/^libjacllvm-.*\.(so|dylib)$/libjacllvm.\1/')"
+            case "$RUNNER_OS" in
+              Windows) NAME=jacllvm.dll ;;
+              macOS) NAME=libjacllvm.dylib ;;
+              *) NAME=libjacllvm.so ;;
+            esac
+            PLACED="jaclang/compiler/backends/native/llvm/$NAME"
             cp "${{ steps.shim-fetch.outputs.file }}" "$PLACED"
             zig build adopt-shim $DTARGET --summary all
           fi
@@ -456,6 +474,7 @@ jobs:
       # job so they gate every PR on Linux + macOS, not just release time. The
       # smoke tests below validate the actually-shipped cross-compiled binary.
       - name: Smoke test (no system Python)
+        if: runner.os != 'Windows'
         working-directory: jac
         run: |
           set -euxo pipefail
@@ -477,6 +496,11 @@ jobs:
           [ -n "$PY" ]
           out="$(env -i HOME="$WORK" PATH=/usr/bin:/bin "$PY" -c 'print("ok")')"
           grep -qx ok <<<"$out"
+
+      # --version, jac run under the JIT, build --native and check, from a temp dir.
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: bash .github/ci/win_smoke.sh jac/zig-out/bin/jac.exe
 
       - name: Verify the shipped Python is the pinned CPython 3.14
         working-directory: jac
@@ -504,6 +528,7 @@ jobs:
       # by a jac program must run with its OWN stdlib, and the user's ambient
       # PYTHONHOME/PYTHONPATH must pass through to children untouched.
       - name: Smoke test (no env leak into subprocesses)
+        if: runner.os != 'Windows'
         working-directory: jac
         run: |
           set -euxo pipefail
@@ -693,7 +718,9 @@ jobs:
           set -euo pipefail
           ASSET="${{ steps.shim-fetch.outputs.asset }}"
           mkdir -p dist-shim
-          cp jac/jaclang/compiler/backends/native/llvm/libjacllvm.* "dist-shim/$ASSET"
+          SHIM_DIR=jac/jaclang/compiler/backends/native/llvm
+          SHIM="$(ls "$SHIM_DIR" | grep -xE '(lib)?jacllvm\.(so|dylib|dll)' | head -n1)"
+          cp "$SHIM_DIR/$SHIM" "dist-shim/$ASSET"
           ( cd dist-shim && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
           gh release create deps --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Prebuilt build dependencies (rolling)" \
@@ -713,7 +740,9 @@ jobs:
             ASSET="jac-${{ steps.ver.outputs.version }}-${{ matrix.platform }}"
           fi
           mkdir -p dist
-          cp zig-out/bin/jac "dist/$ASSET"
+          BIN=zig-out/bin/jac
+          [ "$RUNNER_OS" = "Windows" ] && BIN=zig-out/bin/jac.exe
+          cp "$BIN" "dist/$ASSET"
           # No codesign on macOS: the payload tarball appended past the Mach-O
           # end fails codesign's strict validation; the zig linker's ad-hoc
           # signature is content-based and survives cp.

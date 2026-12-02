@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Usage: smoke.sh <jac.exe>   smoke-tests a Windows jac binary from Git Bash.
+# Usage: win_smoke.sh <jac.exe>; smoke-tests a Windows jac from Git Bash.
 set -euo pipefail
-[ "$#" -eq 1 ] || { echo "usage: smoke.sh <jac.exe>" >&2; exit 2; }
+[ "$#" -eq 1 ] || { echo "usage: win_smoke.sh <jac.exe>" >&2; exit 2; }
 BIN="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 [ -f "$BIN" ] || { echo "no binary at $BIN" >&2; exit 2; }
 WORK="$(mktemp -d)"
@@ -74,4 +74,4 @@ echo "== check"
 
 cd /
 rm -rf "$WORK"
-echo "smoke.sh: all passed"
+echo "win_smoke.sh: all passed"
