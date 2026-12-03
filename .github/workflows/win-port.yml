@@ -310,7 +310,6 @@ jobs:
         include:
           - { arch: x86_64, target: windows-x86_64 }
           - { arch: aarch64, target: aarch64-pc-windows-msvc }
-    continue-on-error: ${{ matrix.arch == 'aarch64' }}
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -368,8 +367,6 @@ jobs:
           - { arch: x86_64, runner: windows-latest }
           - { arch: aarch64, runner: windows-11-arm }
     runs-on: ${{ matrix.runner }}
-    # aarch64 is being brought up: its failures show but do not fail the run.
-    continue-on-error: ${{ matrix.arch == 'aarch64' }}
     timeout-minutes: 20
     defaults:
       run:
