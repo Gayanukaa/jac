@@ -159,6 +159,7 @@ jobs:
             {"os": "ubuntu-24.04-arm", "platform": "linux-aarch64", "zig_target": "aarch64-linux-gnu.2.17"},
             {"os": "macos-15",         "platform": "macos-aarch64", "zig_target": "aarch64-macos.14.0"},
             {"os": "windows-2025",     "platform": "windows-x86_64", "manual": true},
+            {"os": "windows-11-arm",   "platform": "windows-aarch64", "manual": true},
             {"os": "macos-15-intel",   "platform": "macos-x86_64",  "zig_target": "x86_64-macos.12.0", "manual": true}
           ]'
           if [ -n "${ONLY:-}" ]; then
@@ -400,12 +401,24 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y zstd
 
       - name: Set up Zig 0.16.0
+        if: runner.os != 'Windows' || runner.arch != 'ARM64'
         # SHA-pinned: same shipping-binaries rationale as the checkout.
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.16.0
           # Fresh cache each run: a cached payload could ship stale bits.
           use-cache: false
+
+      # setup-zig would fetch aarch64 Zig, which crashes here (ziglang/zig#31865).
+      - name: Set up x86_64 Zig 0.16.0 (runs emulated)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/zig.zip"
+          curl -fsSL -o "$ZIP" https://ziglang.org/download/0.16.0/zig-x86_64-windows-0.16.0.zip
+          echo "68659eb5f1e4eb1437a722f1dd889c5a322c9954607f5edcf337bc3684a75a7e  $ZIP" | sha256sum -c -
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w "$ZIP")" -C "$(cygpath -w "$RUNNER_TEMP")"
+          cygpath -w "$RUNNER_TEMP/zig-x86_64-windows-0.16.0" >> "$GITHUB_PATH"
 
       - name: Read version (from jac.toml)
         id: ver
