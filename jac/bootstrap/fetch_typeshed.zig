@@ -18,6 +18,7 @@
 //! a no-op once `stdlib/.typeshed-sha` names the pinned commit.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const seed = @import("seed.zig");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -36,7 +37,7 @@ pub fn main(init: std.process.Init) !void {
 
     var args: [2][]const u8 = undefined;
     var n: usize = 0;
-    var it = try init.minimal.args.iterateAllocator(a);
+    var it = if (builtin.os.tag == .windows) try init.minimal.args.iterateAllocator(a) else init.minimal.args.iterate();
     while (it.next()) |arg| : (n += 1) {
         if (n < args.len) args[n] = arg;
     }

@@ -8,6 +8,7 @@
 //! <dest>/<slice-dirname>/lib/. Mirrors jaclang.dist.payload fetch_llvm.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
@@ -67,7 +68,8 @@ pub fn main(init: std.process.Init) !void {
 
     var args: [4][]const u8 = undefined;
     var n: usize = 0;
-    var it = try init.minimal.args.iterateAllocator(a);
+    // Windows has no allocator-free argv iterator (a compile error there).
+    var it = if (builtin.os.tag == .windows) try init.minimal.args.iterateAllocator(a) else init.minimal.args.iterate();
     while (it.next()) |arg| : (n += 1) {
         if (n < args.len) args[n] = arg;
     }
@@ -81,26 +83,17 @@ pub fn main(init: std.process.Init) !void {
     // no LLD archive; it is only complete once liblldCommon.a is there too.
     const lld_marker = try std.fmt.allocPrint(a, "{s}/{s}/lib/liblldCommon.a", .{ dest, rel.dirname });
     const marker = try std.fmt.allocPrint(a, "{s}/{s}/lib/{s}", .{ dest, rel.dirname, marker_lib });
-    const slice_root = try std.fmt.allocPrint(a, "{s}/{s}", .{ dest, rel.dirname });
-    const slice_ok = fileExists(io, marker) and fileExists(io, lld_marker);
-    const libs_ok = if (rel.host_libs) |hl| try allPresent(io, a, slice_root, hl.files) else true;
-    if (slice_ok and libs_ok) {
-        log("fetch-llvm: already present at {s}", .{slice_root});
+    if (rel.host_libs) |hl| try fetchHostLibs(io, gpa, a, args[3], dest, rel, hl);
+    if (fileExists(io, marker) and fileExists(io, lld_marker)) {
+        log("fetch-llvm: already present at {s}/{s}", .{ dest, rel.dirname });
         return;
     }
 
     try Io.Dir.cwd().createDirPath(io, dest);
-    if (!slice_ok) {
-        try fetchLlvmSlice(io, gpa, a, args[3], slice_root, rel, macos);
-        if (!fileExists(io, marker)) die("fetch-llvm: fetch produced no {s}", .{marker_lib});
-        if (!fileExists(io, lld_marker)) die("fetch-llvm: the slice carries no LLD archives (liblldCommon.a); pin a slice built with LLD", .{});
-    }
-    if (!libs_ok) {
-        const hl = rel.host_libs.?;
-        try fetchHostLibs(io, gpa, a, args[3], slice_root, rel);
-        if (!try allPresent(io, a, slice_root, hl.files)) die("fetch-llvm: the runtimes release lacks a pinned host lib", .{});
-    }
-    log("fetch-llvm: ready at {s}", .{slice_root});
+    try fetchLlvmSlice(io, gpa, a, args[3], dest, rel, macos);
+    if (!fileExists(io, marker)) die("fetch-llvm: fetch produced no {s}", .{marker_lib});
+    if (!fileExists(io, lld_marker)) die("fetch-llvm: the slice carries no LLD archives (liblldCommon.a); pin a slice built with LLD", .{});
+    log("fetch-llvm: ready at {s}/{s}", .{ dest, rel.dirname });
 }
 
 fn allPresent(io: Io, a: Allocator, root: []const u8, files: []const []const u8) !bool {
@@ -192,31 +185,46 @@ fn jsonString(table: std.json.Value, key: []const u8, path: []const u8) []const 
     };
 }
 
-fn fetchLlvmSlice(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, slice_root: []const u8, rel: LlvmRelease, macos: bool) !void {
-    const llvm = llvmPins(io, a, pins_path);
-    const base = rel.slice_base orelse llvm.slice_base;
+fn fetchLlvmSlice(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, dest: []const u8, rel: LlvmRelease, macos: bool) !void {
+    var llvm = llvmPins(io, a, pins_path);
+    if (rel.slice_base) |base| llvm.slice_base = base;
     const slice_tag = try std.fmt.allocPrint(a, "v{s}", .{llvm.version});
-    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-dev.zip", .{ base, slice_tag, llvm.version, rel.triple });
-    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-manifest.json", .{ base, slice_tag, llvm.version, rel.triple });
+    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-dev.zip", .{ llvm.slice_base, slice_tag, llvm.version, rel.triple });
+    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-manifest.json", .{ llvm.slice_base, slice_tag, llvm.version, rel.triple });
     log("fetch-llvm: slice range-fetch (~84 MB) from llvm-slice {s} {s}", .{ slice_tag, rel.triple });
-    try rangeFetch(io, gpa, a, zip_url, man_url, rel.manifest_sha256, rel.zip_size, .{ .slice = macos }, slice_root);
-}
 
-fn fetchHostLibs(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, slice_root: []const u8, rel: LlvmRelease) !void {
-    const llvm = llvmPins(io, a, pins_path);
-    const hl = rel.host_libs.?;
-    const base = rel.slice_base orelse llvm.slice_base;
-    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-dev.zip", .{ base, hl.tag, llvm.version });
-    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-manifest.json", .{ base, hl.tag, llvm.version });
-    log("fetch-llvm: host libs range-fetch from llvm-slice {s}", .{hl.tag});
-    try rangeFetch(io, gpa, a, zip_url, man_url, hl.manifest_sha256, hl.zip_size, .{ .files = hl.files }, slice_root);
-}
-
-fn rangeFetch(io: Io, gpa: Allocator, a: Allocator, zip_url: []const u8, man_url: []const u8, manifest_sha256: []const u8, zip_size: u64, want: Want, slice_root: []const u8) !void {
     const manifest = try httpGetAlloc(io, gpa, man_url);
     defer gpa.free(manifest);
-    const sha_map = try manifestShaMap(a, manifest, manifest_sha256);
+    const sha_map = try manifestShaMap(a, manifest, rel);
 
+    const slice_root = try std.fmt.allocPrint(a, "{s}/{s}", .{ dest, rel.dirname });
+    const written = try rangeFetch(io, gpa, a, zip_url, rel.zip_size, sha_map, .{ .slice = macos }, slice_root);
+    log("fetch-llvm: slice extracted {d} members", .{written});
+}
+
+/// Fetch the host libs a slice row pins unless all of them are present.
+fn fetchHostLibs(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, dest: []const u8, rel: LlvmRelease, hl: HostLibs) !void {
+    const slice_root = try std.fmt.allocPrint(a, "{s}/{s}", .{ dest, rel.dirname });
+    if (try allPresent(io, a, slice_root, hl.files)) return;
+    var llvm = llvmPins(io, a, pins_path);
+    if (rel.slice_base) |base| llvm.slice_base = base;
+    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-dev.zip", .{ llvm.slice_base, hl.tag, llvm.version });
+    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-manifest.json", .{ llvm.slice_base, hl.tag, llvm.version });
+    log("fetch-llvm: host libs range-fetch from llvm-slice {s}", .{hl.tag});
+
+    const manifest = try httpGetAlloc(io, gpa, man_url);
+    defer gpa.free(manifest);
+    const sha_map = try filesShaMap(a, manifest, hl.manifest_sha256);
+    for (hl.files) |f| {
+        if (sha_map.get(f) == null) die("fetch-llvm: the manifest pins no sha256 for {s}", .{f});
+    }
+
+    const written = try rangeFetch(io, gpa, a, zip_url, hl.zip_size, sha_map, .{ .files = hl.files }, slice_root);
+    log("fetch-llvm: host libs extracted {d} members", .{written});
+    if (!try allPresent(io, a, slice_root, hl.files)) die("fetch-llvm: the runtimes release lacks a pinned host lib", .{});
+}
+
+fn rangeFetch(io: Io, gpa: Allocator, a: Allocator, zip_url: []const u8, zip_size: u64, sha_map: std.StringArrayHashMapUnmanaged([64]u8), want: Want, slice_root: []const u8) !usize {
     const tail_len = @min(zip_size, 65536);
     const tail = try httpGetRangeAlloc(io, gpa, zip_url, zip_size - tail_len, zip_size - 1);
     defer gpa.free(tail);
@@ -264,41 +272,23 @@ fn rangeFetch(io: Io, gpa: Allocator, a: Allocator, zip_url: []const u8, man_url
             if (sha_map.get(m.name)) |want_sha| {
                 const got = sha256Hex(data);
                 if (!std.mem.eql(u8, &got, want_sha[0..])) die("fetch-llvm: sha256 mismatch for {s}", .{m.name});
-            } else if (want == .files) die("fetch-llvm: the manifest pins no sha256 for {s}", .{m.name});
+            }
             try writeSliceMember(io, slice_root, m.name, data);
             written += 1;
         }
         i = rb + 1;
     }
-    log("fetch-llvm: extracted {d} members", .{written});
+    return written;
 }
 
-fn manifestShaMap(a: Allocator, manifest: []const u8, manifest_sha256: []const u8) !std.StringArrayHashMapUnmanaged([64]u8) {
+fn manifestShaMap(a: Allocator, manifest: []const u8, rel: LlvmRelease) !std.StringArrayHashMapUnmanaged([64]u8) {
     const ms = sha256Hex(manifest);
-    if (!std.mem.eql(u8, &ms, manifest_sha256)) {
-        die("fetch-llvm: manifest checksum mismatch\n  expected {s}\n  actual   {s}", .{ manifest_sha256, &ms });
+    if (!std.mem.eql(u8, &ms, rel.manifest_sha256)) {
+        die("fetch-llvm: manifest checksum mismatch\n  expected {s}\n  actual   {s}", .{ rel.manifest_sha256, &ms });
     }
     const parsed = std.json.parseFromSliceLeaky(std.json.Value, a, manifest, .{}) catch |err|
         die("fetch-llvm: manifest parse failed: {s}", .{@errorName(err)});
     var map: std.StringArrayHashMapUnmanaged([64]u8) = .{};
-    // A runtimes manifest keys `files` by member path: {path: {sha256, size}}.
-    if (field(parsed, "files")) |files| switch (files) {
-        .object => |o| {
-            var fit = o.iterator();
-            while (fit.next()) |entry| {
-                const sv = field(entry.value_ptr.*, "sha256") orelse continue;
-                const sha = switch (sv) {
-                    .string => |x| x,
-                    else => continue,
-                };
-                if (sha.len != 64) continue;
-                var hex: [64]u8 = undefined;
-                @memcpy(&hex, sha);
-                try map.put(a, entry.key_ptr.*, hex);
-            }
-        },
-        else => {},
-    };
     const libs = field(parsed, "libs") orelse return map;
     const obj = switch (libs) {
         .object => |o| o,
@@ -325,6 +315,35 @@ fn manifestShaMap(a: Allocator, manifest: []const u8, manifest_sha256: []const u
         var hex: [64]u8 = undefined;
         @memcpy(&hex, sha);
         try map.put(a, file, hex);
+    }
+    return map;
+}
+
+/// A runtimes manifest keys `files` by member path: {path: {sha256, size}}.
+fn filesShaMap(a: Allocator, manifest: []const u8, manifest_sha256: []const u8) !std.StringArrayHashMapUnmanaged([64]u8) {
+    const ms = sha256Hex(manifest);
+    if (!std.mem.eql(u8, &ms, manifest_sha256)) {
+        die("fetch-llvm: manifest checksum mismatch\n  expected {s}\n  actual   {s}", .{ manifest_sha256, &ms });
+    }
+    const parsed = std.json.parseFromSliceLeaky(std.json.Value, a, manifest, .{}) catch |err|
+        die("fetch-llvm: manifest parse failed: {s}", .{@errorName(err)});
+    var map: std.StringArrayHashMapUnmanaged([64]u8) = .{};
+    const files = field(parsed, "files") orelse return map;
+    const obj = switch (files) {
+        .object => |o| o,
+        else => return map,
+    };
+    var it = obj.iterator();
+    while (it.next()) |entry| {
+        const sv = field(entry.value_ptr.*, "sha256") orelse continue;
+        const sha = switch (sv) {
+            .string => |s| s,
+            else => continue,
+        };
+        if (sha.len != 64) continue;
+        var hex: [64]u8 = undefined;
+        @memcpy(&hex, sha);
+        try map.put(a, entry.key_ptr.*, hex);
     }
     return map;
 }
@@ -501,12 +520,12 @@ test "Want.files selects exactly the pinned host libs" {
     try std.testing.expect(!want.has("lib/libLLVMCore.a"));
 }
 
-test "manifestShaMap reads a runtimes manifest's files table" {
+test "filesShaMap reads a runtimes manifest's files table" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const sha = "ab" ** 32;
     const manifest = "{\"files\": {\"host/windows-x86_64/libz.a\": {\"sha256\": \"" ++ sha ++ "\", \"size\": 1}}}";
-    const map = try manifestShaMap(arena.allocator(), manifest, &sha256Hex(manifest));
+    const map = try filesShaMap(arena.allocator(), manifest, &sha256Hex(manifest));
     try std.testing.expectEqualStrings(sha, &map.get("host/windows-x86_64/libz.a").?);
 }
 

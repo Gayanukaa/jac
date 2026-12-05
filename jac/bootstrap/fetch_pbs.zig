@@ -46,7 +46,8 @@ pub fn main(init: std.process.Init) !void {
 
     var args: [4][]const u8 = undefined;
     var n: usize = 0;
-    var it = try init.minimal.args.iterateAllocator(a);
+    // Windows has no allocator-free argv iterator (a compile error there).
+    var it = if (builtin.os.tag == .windows) try init.minimal.args.iterateAllocator(a) else init.minimal.args.iterate();
     while (it.next()) |arg| : (n += 1) {
         if (n < args.len) args[n] = arg;
     }
@@ -102,7 +103,11 @@ pub fn main(init: std.process.Init) !void {
     if (!fileExists(io, staged_json)) die("fetch-pbs: extract produced no PYTHON.json", .{});
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = try std.fmt.allocPrint(a, "{s}/{s}", .{ staged, STAMP }), .data = asset });
     try Io.Dir.cwd().deleteTree(io, tree);
-    try renameSettled(io, staged, tree);
+    if (builtin.os.tag == .windows) {
+        try renameSettled(io, staged, tree);
+    } else {
+        try Io.Dir.cwd().rename(staged, Io.Dir.cwd(), tree, io);
+    }
     try Io.Dir.cwd().deleteTree(io, staging);
     log("fetch-pbs: ready at {s}", .{tree});
 }
@@ -112,8 +117,7 @@ fn renameSettled(io: Io, from: []const u8, to: []const u8) !void {
     var tries: u32 = 0;
     while (true) : (tries += 1) {
         Io.Dir.cwd().rename(from, Io.Dir.cwd(), to, io) catch |err| {
-            const busy = builtin.os.tag == .windows and err == error.AccessDenied;
-            if (!busy or tries >= 120) return err;
+            if (err != error.AccessDenied or tries >= 120) return err;
             try io.sleep(.fromSeconds(1), .awake);
             continue;
         };
@@ -121,8 +125,7 @@ fn renameSettled(io: Io, from: []const u8, to: []const u8) !void {
     }
 }
 
-/// `pins.json` -> the `pbs` table. Only the keys the seed needs are read; the
-/// flavor and sha256 are per platform.
+/// `pins.json` -> the `pbs` table. Only the four keys the seed needs are read.
 fn readPins(io: Io, a: Allocator, path: []const u8, osarch: []const u8) !Pins {
     const raw = Io.Dir.cwd().readFileAlloc(io, path, a, .unlimited) catch |err|
         die("fetch-pbs: cannot read {s}: {s}", .{ path, @errorName(err) });
@@ -135,10 +138,18 @@ fn readPins(io: Io, a: Allocator, path: []const u8, osarch: []const u8) !Pins {
     return .{
         .tag = jsonString(pbs, "tag", path),
         .python = jsonString(pbs, "python", path),
-        .flavor = jsonString(jsonObject(pbs, "flavor", path), osarch, path),
+        .flavor = flavorOverride(pbs, osarch, path) orelse jsonString(pbs, "flavor", path),
         .base = jsonString(pbs, "base", path),
         .sha256 = jsonString(jsonObject(pbs, "sha256", path), osarch, path),
     };
+}
+
+/// `pbs.flavor_override[osarch]`, else null: pbs has no Windows LTO build.
+fn flavorOverride(pbs: std.json.Value, osarch: []const u8, path: []const u8) ?[]const u8 {
+    if (pbs != .object or pbs.object.get("flavor_override") == null) return null;
+    const table = jsonObject(pbs, "flavor_override", path);
+    if (table.object.get(osarch) == null) return null;
+    return jsonString(table, osarch, path);
 }
 
 fn jsonString(table: std.json.Value, key: []const u8, path: []const u8) []const u8 {
@@ -176,8 +187,23 @@ fn pbsPlatform(osarch: []const u8) ?[]const u8 {
     return m.get(osarch);
 }
 
-test "pbsPlatform maps the shipped legs" {
+test "pbsPlatform maps the four shipped legs" {
     try std.testing.expectEqualStrings("x86_64-unknown-linux-gnu", pbsPlatform("linux-x86_64").?);
-    try std.testing.expectEqualStrings("x86_64-pc-windows-msvc", pbsPlatform("windows-x86_64").?);
     try std.testing.expect(pbsPlatform("plan9-mips") == null);
+}
+
+test "pbsPlatform maps the windows legs" {
+    try std.testing.expectEqualStrings("x86_64-pc-windows-msvc", pbsPlatform("windows-x86_64").?);
+    try std.testing.expectEqualStrings("aarch64-pc-windows-msvc", pbsPlatform("windows-aarch64").?);
+}
+
+test "flavorOverride names the windows flavor and leaves other legs to flavor" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const json = "{\"flavor\": \"pgo+lto-full\", \"flavor_override\": {\"windows-x86_64\": \"pgo-full\"}}";
+    const pbs = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), json, .{});
+    try std.testing.expectEqualStrings("pgo-full", flavorOverride(pbs, "windows-x86_64", "pins.json").?);
+    try std.testing.expect(flavorOverride(pbs, "linux-x86_64", "pins.json") == null);
+    const bare = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), "{\"flavor\": \"pgo+lto-full\"}", .{});
+    try std.testing.expect(flavorOverride(bare, "linux-x86_64", "pins.json") == null);
 }

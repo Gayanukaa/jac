@@ -33,8 +33,8 @@ impl bun_asset_name(osarch: str) -> str | None {
         "macos-x86_64": "bun-darwin-x64",
         "linux-x86_64": "bun-linux-x64",
         "linux-aarch64": "bun-linux-aarch64",
-        "windows-x86_64": "bun-windows-x64",
-        "windows-aarch64": "bun-windows-aarch64"
+        "windows-aarch64": "bun-windows-aarch64",
+        "windows-x86_64": "bun-windows-x64"
     }.get(
         osarch
     );
