@@ -592,22 +592,25 @@ jobs:
   win-install-ps1:
     if: github.repository_owner == 'Gayanukaa'
     needs: win-jac
-    runs-on: windows-latest
+    runs-on: ${{ matrix.leg.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shell: [pwsh, powershell]
+        leg:
+          - { osarch: windows-x86_64, runner: windows-latest, artifact: win-port-jac-exe }
+          - { osarch: windows-aarch64, runner: windows-11-arm, artifact: win-port-jac-exe-aarch64 }
     defaults:
       run:
         shell: ${{ matrix.shell }}
-    name: win-install-ps1 (${{ matrix.shell }})
+    name: win-install-ps1 (${{ matrix.leg.osarch }}, ${{ matrix.shell }})
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/download-artifact@v4
         with:
-          name: win-port-jac-exe
+          name: ${{ matrix.leg.artifact }}
           path: ${{ runner.temp }}/jacbin
 
       - name: Show the host version

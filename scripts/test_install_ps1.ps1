@@ -61,9 +61,15 @@ Write-Output "binary: $Binary ($verLine)"
 
 $mirror = Join-Path $root 'mirror'
 $lad = Join-Path $root 'localappdata'
-$asset = "jac-$ver-windows-x86_64"
+# The installer's own detection, so an Arm64 host is served -Binary as aarch64.
+$arch = (& powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$installer'; Get-JacArch" | Out-String).Trim()
+if ($arch -notin @('x86_64', 'aarch64')) { throw "Get-JacArch gave: $arch" }
+$other = @{ x86_64 = 'aarch64'; aarch64 = 'x86_64' }[$arch]
+Write-Output "arch: $arch"
+$asset = "jac-$ver-windows-$arch"
+$otherAsset = "jac-$ver-windows-$other"
 $names = @($asset, "$asset.sha256", "jac-$ver-linux-x86_64")
-New-Item -ItemType Directory -Force -Path "$mirror\api\releases\tags", "$mirror\download\v$ver", "$mirror\download\v0.0.1", "$mirror\download\v0.0.3", $lad | Out-Null
+New-Item -ItemType Directory -Force -Path "$mirror\api\releases\tags", "$mirror\download\v$ver", "$mirror\download\v0.0.1", "$mirror\download\v0.0.3", "$mirror\download\v0.0.4", $lad | Out-Null
 Copy-Item -LiteralPath $Binary -Destination "$mirror\download\v$ver\$asset"
 $sum = (Get-FileHash -LiteralPath $Binary -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$mirror\download\v$ver\$asset.sha256", "$sum  $asset`n")
@@ -71,11 +77,16 @@ $sum = (Get-FileHash -LiteralPath $Binary -Algorithm SHA256).Hash.ToLowerInvaria
 [IO.File]::WriteAllText("$mirror\download\v0.0.1\$asset.sha256", ('0' * 64) + "  $asset`n")
 # No .sha256; a small system exe stands in for jac so the download is quick.
 Copy-Item -LiteralPath "$env:SystemRoot\System32\findstr.exe" -Destination "$mirror\download\v0.0.3\$asset"
+# Only the other arch's asset; a stand-in, since only its selection is tested.
+Copy-Item -LiteralPath "$env:SystemRoot\System32\findstr.exe" -Destination "$mirror\download\v0.0.4\$otherAsset"
+$otherSum = (Get-FileHash -LiteralPath "$mirror\download\v0.0.4\$otherAsset" -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$mirror\download\v0.0.4\$otherAsset.sha256", "$otherSum  $otherAsset`n")
 Write-Release "$mirror\api\releases\latest" "v$ver" $names
 Write-Release "$mirror\api\releases\tags\v$ver" "v$ver" $names
 Write-Release "$mirror\api\releases\tags\v0.0.1" 'v0.0.1' $names
 Write-Release "$mirror\api\releases\tags\v0.0.2" 'v0.0.2' @("jac-$ver-linux-x86_64")
 Write-Release "$mirror\api\releases\tags\v0.0.3" 'v0.0.3' @($asset)
+Write-Release "$mirror\api\releases\tags\v0.0.4" 'v0.0.4' @($otherAsset, "$otherAsset.sha256")
 
 # Raw TCP keeps the server free of HttpListener URL ACLs (no admin needed).
 $serverPs1 = Join-Path $root 'server.ps1'
@@ -223,7 +234,7 @@ try {
         Assert-Jac ((Get-FileHash -LiteralPath $exe).Hash -eq $before) "$sh bad sha256 leaves jac.exe alone"
 
         $r = Invoke-Shell $sh @('-File', $installer, '-Version', '0.0.2')
-        Assert-Jac ($r.Code -ne 0 -and $r.Out -match 'ships no jac binary for windows-x86_64') "$sh missing asset fails"
+        Assert-Jac ($r.Code -ne 0 -and $r.Out -match "ships no jac binary for windows-$arch") "$sh missing asset fails"
         $r = Invoke-Shell $sh @('-File', $installer, '-Version', '9.9.9')
         Assert-Jac ($r.Code -ne 0 -and $r.Out -match 'Failed to query GitHub API for release v9.9.9') "$sh unknown tag fails"
 
@@ -237,9 +248,12 @@ try {
         Assert-Jac ((Test-Path -LiteralPath $ghPath) -and @(Get-Content -LiteralPath $ghPath) -contains $dir) "$sh GITHUB_PATH gets the install dir"
         Remove-Item -LiteralPath $ghPath -Force -ErrorAction SilentlyContinue
 
-        $cmd = ". '$installer'; function Get-JacArch { 'aarch64' }; Invoke-JacInstaller"
+        $cmd = ". '$installer'; function Get-JacArch { '$other' }; Invoke-JacInstaller"
         $r = Invoke-Shell $sh @('-Command', $cmd)
-        Assert-Jac ($r.Code -ne 0 -and $r.Out -match 'windows-aarch64' -and $r.Out -match 'Arm64 builds are not published') "$sh arm64 asks for windows-aarch64 and fails"
+        Assert-Jac ($r.Code -ne 0 -and $r.Out -match "ships no jac binary for windows-$other") "$sh $other asks for windows-$other and fails"
+        $cmd = ". '$installer'; function Get-JacArch { '$other' }; Invoke-JacInstaller -Version 0.0.4"
+        $r = Invoke-Shell $sh @('-Command', $cmd)
+        Assert-Jac ($r.Code -eq 0 -and $r.Out -match "Downloading $otherAsset" -and $r.Out -match 'Checksum verified') "$sh $other installs the windows-$other asset"
 
         $r = Invoke-Shell $sh @('-File', $installer, '-Uninstall')
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'Jac has been uninstalled') "$sh uninstall exits 0"

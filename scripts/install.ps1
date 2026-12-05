@@ -270,11 +270,7 @@ function Install-Jac([string]$Version) {
 
     $asset = "jac-$($rel.AssetVersion)-$platform"
     if ($rel.Assets -notcontains $asset) {
-        $msg = "Release v$Version ships no jac binary for $platform.`n"
-        if ($platform -eq 'windows-aarch64') {
-            $msg += "Windows on Arm64 builds are not published yet.`n"
-        }
-        throw ($msg + "Pick a release that has one: https://github.com/$(Get-JacRepo)/releases")
+        throw "Release v$Version ships no jac binary for $platform.`nPick a release that has one: https://github.com/$(Get-JacRepo)/releases"
     }
 
     $url = "$(Get-JacDownloadBase)/v$Version/$asset"
