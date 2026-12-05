@@ -35,13 +35,21 @@ def fake_release(ver: str) -> dict[str, any] {
                 "browser_download_url": f"https://x.test/jac-{ver}-linux-x86_64"
             },
             {"name": f"jac-{ver}-linux-x86_64-jacpython"},
-            {"name": "jac-dev-linux-x86_64"},
-            {
-                "name": f"jac-{ver}-windows-x86_64",
-                "browser_download_url": f"https://x.test/jac-{ver}-windows-x86_64"
-            }
+            {"name": "jac-dev-linux-x86_64"}
         ]
     };
+}
+
+
+def fake_windows_release(ver: str) -> dict[str, any] {
+    rel = fake_release(ver);
+    rel["assets"].append(
+        {
+            "name": f"jac-{ver}-windows-x86_64",
+            "browser_download_url": f"https://x.test/jac-{ver}-windows-x86_64"
+        }
+    );
+    return rel;
 }
 
 
@@ -69,16 +77,17 @@ def run_flow(
     locked: list[str] = []
 ) -> (int, Path, any, list[str], Path) {
     tmp = Path(tempfile.mkdtemp(prefix="upd_self_"));
-    target = tmp / ("jac.exe" if windows else "jac");
-    body = fake_bin() if real_bin else b"#!/bin/sh\necho nope\n";
-    target.write_bytes(body);
+    target = tmp / "jac";
     if windows {
+        target = tmp / "jac.exe";
         # A leftover from an earlier Windows update that the next one clears.
         (tmp / "jac.exe.old").write_bytes(b"stale");
+        for name in leftovers {
+            (tmp / name).write_bytes(b"stale");
+        }
     }
-    for name in leftovers {
-        (tmp / name).write_bytes(b"stale");
-    }
+    body = fake_bin() if real_bin else b"#!/bin/sh\necho nope\n";
+    target.write_bytes(body);
     os.chmod(target, 0o755);
     if installer_managed {
         (tmp / ".jac-install").write_text("installed-by-jaseci-labs-install-script\n");
@@ -98,6 +107,9 @@ def run_flow(
 
     def fake_release_call(repo: str, tag: str) -> dict[str, any] {
         tags.append(tag);
+        if windows {
+            return fake_windows_release(asset_ver);
+        }
         return fake_release(asset_ver);
     }
 
@@ -173,14 +185,19 @@ def run_flow(
 }
 
 
-test "platform triple maps linux, macos and windows hosts, rejects the rest" {
+test "platform triple maps linux and macos hosts, rejects the rest" {
     assert platform_triple("Linux", "x86_64") == ("linux", "x86_64");
     assert platform_triple("Linux", "amd64") == ("linux", "x86_64");
     assert platform_triple("Darwin", "arm64") == ("macos", "aarch64");
-    assert platform_triple("Windows", "AMD64") == ("windows", "x86_64");
-    assert platform_triple("Windows", "ARM64") == ("windows", "aarch64");
     assert platform_triple("FreeBSD", "amd64") is None;
     assert platform_triple("Linux", "s390x") is None;
+}
+
+
+test "platform triple maps windows hosts" {
+    assert platform_triple("Windows", "x86_64") == ("windows", "x86_64");
+    assert platform_triple("Windows", "AMD64") == ("windows", "x86_64");
+    assert platform_triple("Windows", "ARM64") == ("windows", "aarch64");
 }
 
 
@@ -196,8 +213,15 @@ test "asset match takes the default binary only, with its version" {
     ];
     assert release_asset(near, "linux", "x86_64") is None;
     assert release_asset([], "macos", "aarch64") is None;
-    win = release_asset(fake_release("2.3.1")["assets"], "windows", "x86_64");
-    assert win is not None and win[0]["name"] == "jac-2.3.1-windows-x86_64";
+}
+
+
+test "asset match takes the windows binary, never a .exe look-alike" {
+    assets = fake_windows_release("2.3.1")["assets"];
+    win = release_asset(assets, "windows", "x86_64");
+    assert win is not None
+        and win[0]["name"] == "jac-2.3.1-windows-x86_64"
+        and win[1] == "2.3.1";
     exe = [{"name": "jac-2.3.1-windows-x86_64.exe"}];
     assert release_asset(exe, "windows", "x86_64") is None;
 }
@@ -257,8 +281,7 @@ test "guard: linked dev binary refuses before any download" {
 
 
 test "guard: readonly install refuses before any download" {
-    # Windows has no euid and ignores directory mode bits.
-    if os?.geteuid and os.geteuid() != 0 {
+    if os.geteuid() != 0 {
         (rc, target, fetchm, tags, tmp) = run_flow(readonly=True);
         assert rc == 1 and fetchm.call_count == 0;
         shutil.rmtree(tmp, ignore_errors=True);
@@ -308,7 +331,7 @@ test "flow: downloads, checksum-verifies, replaces atomically" {
     try {
         assert rc == 0;
         assert target.read_bytes() == payload;
-        assert os.name == "nt" or (os.stat(target).st_mode & 0o777) == 0o755;
+        assert (os.stat(target).st_mode & 0o777) == 0o755;
         assert fetchm.call_count == 1;
         sent = fetchm.call_args[0][0];
         assert sent.digest == hashlib.sha256(payload).hexdigest();
