@@ -23,7 +23,7 @@ impl native_build(
             return "wasm32-unknown-unknown";
         }
         for spec in RELEASE_TARGETS {
-            if spec.osarch == target {
+            if spec.os_family == "windows" and spec.osarch == target {
                 return spec.triple;
             }
         }
@@ -80,22 +80,19 @@ impl native_build(
         return 1;
     }
 
-    target_name = target or (_cfg.native.target if _cfg else "");
-    triple = _target_triple(target_name);
-    if triple {
-        llvm.initialize_all_targets();
-        try {
-            llvm.Target.from_triple(triple);
-        } except RuntimeError {
-            known = ["host", "wasm32", "windows", "macos", "linux"]
-                + [spec.osarch for spec in RELEASE_TARGETS];
-            console.error(
-                f"Unknown native target '{target_name}' (expected: {', '.join(
-                    known
-                )}, or an LLVM triple)"
-            );
-            return 1;
-        }
+    triple = _target_triple(target or (_cfg.native.target if _cfg else ""));
+    if triple.startswith("windows") {
+        names = [
+            s.osarch
+            for s in RELEASE_TARGETS
+            if s.os_family == "windows"
+        ];
+        console.error(
+            f"Unknown native target '{triple}' (expected: windows, {', '.join(
+                names
+            )}, or an LLVM triple)"
+        );
+        return 1;
     }
     is_wasm = triple.startswith("wasm32");
     is_windows = (sys.platform == "win32" and not triple) or ("windows" in triple);

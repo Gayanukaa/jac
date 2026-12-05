@@ -253,8 +253,8 @@ Where `import from "lib.so" { ... }` lets native Jac *call into* C libraries, `j
 
 ```bash
 jac build --native mathlib.jac --lib          # -> ./libmathlib.so   (host platform)
-jac build --native mathlib.jac --lib --target-triple macos     # -> ./libmathlib.dylib
-jac build --native mathlib.jac --lib --target-triple windows   # -> ./libmathlib.dll
+jac build --native mathlib.jac --lib --target macos     # -> ./libmathlib.dylib
+jac build --native mathlib.jac --lib --target windows   # -> ./libmathlib.dll
 ```
 
 ### Choosing what to export
@@ -333,8 +333,8 @@ Module globals are initialized automatically when the library is loaded -- there
 | Target | Output | Format details |
 |--------|--------|----------------|
 | Linux (default/host) | `lib<name>.so` | `ET_DYN`, PIC, exported `.dynsym` + `.hash`, `R_*_RELATIVE` fixups, `DT_INIT_ARRAY`, section headers (so `ld -l`, `readelf`, `nm -D` all work) |
-| `--target-triple macos` | `lib<name>.dylib` | `MH_DYLIB`, export trie, `__mod_init_func`, `LC_ID_DYLIB`; ad-hoc code-signed on arm64 |
-| `--target-triple windows` | `lib<name>.dll` | `IMAGE_FILE_DLL`, export directory, `.reloc` base relocations, `DllMain` entry |
+| `--target macos` | `lib<name>.dylib` | `MH_DYLIB`, export trie, `__mod_init_func`, `LC_ID_DYLIB`; ad-hoc code-signed on arm64 |
+| `--target windows` | `lib<name>.dll` | `IMAGE_FILE_DLL`, export directory, `.reloc` base relocations, `DllMain` entry |
 
 !!! note "What can be exported"
     A `:pub` export's parameters and return value must be C-ABI representable: scalars and pointers (Jac objects/strings/containers as opaque `void*` handles), plus the C struct types from `import from "lib"` interop. Methods are not exported (their symbol is class-qualified, not a valid C name) -- wrap them in a `:pub` free function.
@@ -1025,7 +1025,7 @@ The same program runs on the Python backend (`jac run --backend python`), which 
 | Linux | aarch64 | Supported |
 | macOS | x86_64 | Supported |
 | macOS | arm64 (Apple Silicon) | Supported |
-| Windows | x86_64 | Supported (cross-build via `--target-triple windows-x86_64`, producing a PE `.exe` / `.dll`) |
+| Windows | x86_64 | Supported (cross-build via `--target windows`, producing a PE `.exe` / `.dll`) |
 
 The platform and architecture are auto-detected at compile time. The correct binary format (ELF on Linux, Mach-O on macOS, PE on Windows) is produced automatically -- no external compiler or linker is needed on any platform.
 
@@ -1147,10 +1147,12 @@ The codegen options carry a canonical identity string and a short hash of it, th
 |---|---|---|
 | `[memory] profile` | `jac build <file> --native --memory managed\|rc\|nogc` | The memory profile: reference counting plus the cycle collector, reference counting only, or no runtime with every module held to the ownership contract. |
 | `[memory] enforce`, `exempt` | (none) | Zero-RC enforcement patterns under a managed profile; ignored, with a warning, under `nogc`. |
-| `[native] target` | `--target-triple` | Cross-compilation target triple; also selects OS-specific source variants (`.linux.jac`, `.darwin.jac`, `.windows.jac`). `--target-triple` also accepts a release name (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`, `windows-x86_64`) or `host`, `wasm32`, `linux`, `macos`, `windows`. |
+| `[native] target` | `--target-triple` | Cross-compilation target triple; also selects OS-specific source variants (`.linux.jac`, `.darwin.jac`, `.windows.jac`). |
 | `[native] opt` | (none) | LLVM optimization level, 0 through 3 (default 2). |
 | `[native] debug` | `--debug` | Emits DWARF debug info, runs the JIT path unoptimized, and compiles the RC trace machinery (`RC MALLOC` / `RC FREE` lines behind `__rc_debug_enable()`) into the binary. |
 | `[native] threads` | run time: `JAC_THREADS` | The `flow for` width compiled into the binary (default 4). |
+
+`[native] target` and `--target-triple` also accept the Windows release names `windows-x86_64` and `windows-aarch64`.
 
 No compile-time environment variable sets behavior. The diagnostic surfaces that used to hide behind environment variables are verbs: `jac explain ir <file>` writes the final optimized IR beside the source and prints the symbol map, `jac explain memory <file>` prints the inferred ownership facts, move sites, and release points, and `jac explain placement <file>` prints every element's codespace with the evidence that decided it.
 

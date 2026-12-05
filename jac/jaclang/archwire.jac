@@ -565,10 +565,7 @@ graph import {
     compiler.backends.native.llvm.binding --> project.compiler_host.ProjectHost.default_target_triple {
         get_default_triple
     }
-    compiler.backends.native.llvm.binding as llvm ++> [
-        cli.commands.native_build._application_ir,
-        cli.commands.native_build.native_build,
-    ]
+    compiler.backends.native.llvm.binding as llvm ++> cli.commands.native_build._application_ir;
     compiler.backends.native.llvm.binding as llvm --> cli.commands.execution._jab_native_bin
         | dist.seal.bake_native_payloads;
     type compiler.backends.native.llvm.binding.executionengine ++> cli.commands.execution {

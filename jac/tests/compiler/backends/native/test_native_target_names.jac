@@ -1,5 +1,5 @@
-"""A native target is a release osarch name, a short alias or an LLVM triple.
-An unknown name is refused in one line before anything compiles."""
+"""A Windows release name (windows-x86_64, windows-aarch64) maps to its triple.
+An unknown windows-* name is refused in one line before anything compiles."""
 
 import os;
 import shutil;
@@ -63,7 +63,7 @@ test "an osarch name in jac.toml picks the target and the .exe name" {
     }
 }
 
-test "an unknown target is one error naming the accepted names, not a traceback" {
+test "an unknown windows-* target is one error naming the windows names" {
     with tempfile.TemporaryDirectory() as work {
         built = _build(
             PE_SMOKE,
