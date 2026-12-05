@@ -615,7 +615,13 @@ impl _target_machine(plan: LinkPlan, kind: ArtifactKind) -> TargetMachine {
     assert isinstance(target, llvm.Target);
     opt = 0 if plan.options.native_debug else 2;
     if kind == ArtifactKind.JIT {
-        tm = target.create_target_machine(opt=opt, jit=True);
+        if os.name == "nt" and target.triple.lower().startswith("aarch64") {
+            tm = llvm.Target.from_triple(target.triple + "-elf").create_target_machine(
+                opt=opt, jit=True, codemodel="small"
+            );
+        } else {
+            tm = target.create_target_machine(opt=opt, jit=True);
+        }
     } else {
         tm = target.create_target_machine(
             opt=opt, reloc=NATIVE_RELOC_MODEL, codemodel=NATIVE_CODE_MODEL
