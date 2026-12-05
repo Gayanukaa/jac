@@ -1,6 +1,6 @@
 name: Windows port (fork)
 
-# Fork-only windows-x86_64 probes; the owner guard keeps upstream inert.
+# Fork-only Windows probes; the owner guard keeps upstream inert.
 
 on:
   push:
@@ -501,7 +501,15 @@ jobs:
   # Same build as build-binaries.yml's dev channel (DTARGET empty, host-native).
   win-jac:
     if: github.repository_owner == 'Gayanukaa'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { osarch: windows-x86_64, runner: windows-latest, artifact: win-port-jac-exe }
+          - { osarch: windows-aarch64, runner: windows-11-arm, artifact: win-port-jac-exe-aarch64 }
+    name: win-jac (${{ matrix.osarch }})
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.osarch == 'windows-aarch64' }}
     timeout-minutes: 150
     defaults:
       run:
@@ -517,7 +525,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            jac/.pbs-build/windows-x86_64
+            jac/.pbs-build/${{ matrix.osarch }}
             jac/.llvm-build
           key: win-port-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/bootstrap/pins.json') }}
 
@@ -530,10 +538,22 @@ jobs:
             zig-pkgs-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Set up Zig 0.16.0
+        if: runner.arch == 'X64'
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.16.0
           use-cache: false
+
+      # setup-zig would fetch aarch64 Zig, which crashes here (ziglang/zig#31865).
+      - name: Set up x86_64 Zig 0.16.0 (runs emulated)
+        if: runner.arch == 'ARM64'
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/zig.zip"
+          curl -fsSL -o "$ZIP" https://ziglang.org/download/0.16.0/zig-x86_64-windows-0.16.0.zip
+          echo "68659eb5f1e4eb1437a722f1dd889c5a322c9954607f5edcf337bc3684a75a7e  $ZIP" | sha256sum -c -
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w "$ZIP")" -C "$(cygpath -w "$RUNNER_TEMP")"
+          cygpath -w "$RUNNER_TEMP/zig-x86_64-windows-0.16.0" >> "$GITHUB_PATH"
 
       - name: Fetch LLVM for the jacllvm shim
         if: steps.deps-cache.outputs.cache-hit != 'true'
@@ -554,13 +574,13 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            jac/.pbs-build/windows-x86_64
+            jac/.pbs-build/${{ matrix.osarch }}
             jac/.llvm-build
           key: win-port-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/bootstrap/pins.json') }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: win-port-jac-exe
+          name: ${{ matrix.artifact }}
           path: jac/zig-out/bin/jac.exe
           retention-days: 7
           if-no-files-found: error
@@ -571,7 +591,8 @@ jobs:
 
   # scripts/test_install_ps1.ps1 serves the artifact from a 127.0.0.1 mirror.
   win-install-ps1:
-    if: github.repository_owner == 'Gayanukaa'
+    # Runs even if the aarch64 win-jac leg failed; it uses the x86_64 artifact.
+    if: ${{ !cancelled() && github.repository_owner == 'Gayanukaa' }}
     needs: win-jac
     runs-on: windows-latest
     timeout-minutes: 30
