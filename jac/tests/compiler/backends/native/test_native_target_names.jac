@@ -8,6 +8,7 @@ import subprocess;
 import tempfile;
 import from pathlib { Path }
 import from tests.support { jac_command, TESTS_DIR }
+import from jaclang.compiler.target_spec { target_spec, triple_osarch }
 
 glob PE_SMOKE = os.path.join(
          TESTS_DIR, "compiler", "backends", "native", "fixtures", "pe_smoke.jac"
@@ -41,6 +42,14 @@ test "an osarch name on the command line builds for its release triple" {
         assert "target=x86_64-pc-windows-msvc" in built.stdout , built.stdout[-800:];
         assert _is_pe(out);
     }
+}
+
+test "windows-aarch64 is the arm64 PE target an arm64 Windows host resolves to" {
+    spec = target_spec("windows-aarch64");
+    assert spec.triple == "aarch64-pc-windows-msvc";
+    assert (spec.object_format, spec.shared_suffix) == ("pe", ".dll");
+    assert triple_osarch("win32-ARM64") == "windows-aarch64";
+    assert target_spec("aarch64-pc-windows-msvc").osarch == "windows-aarch64";
 }
 
 test "an osarch name in jac.toml picks the target and the .exe name" {

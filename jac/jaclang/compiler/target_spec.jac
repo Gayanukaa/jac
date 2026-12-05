@@ -64,6 +64,16 @@ glob RELEASE_TARGETS: list[TargetSpec] = [
              object_format="pe",
              shared_prefix="",
              shared_suffix=".dll"
+         ),
+         TargetSpec(
+             triple="aarch64-pc-windows-msvc",
+             osarch="windows-aarch64",
+             os_family="windows",
+             arch="aarch64",
+             cpython_platform="win32",
+             object_format="pe",
+             shared_prefix="",
+             shared_suffix=".dll"
          )
      ];
 
