@@ -31,7 +31,7 @@ def create_mcjit_compiler(
     module: any, target_machine: any, use_lmm: any = None
 ) -> ExecutionEngine {
     if (use_lmm is None) {
-        use_lmm = platform.machine() in ('arm64', 'aarch64');
+        use_lmm = platform.machine() in ('arm64', 'aarch64', 'ARM64');
     }
     with ffi.OutputString() as outerr {
         engine = ffi.lib.LLVMPY_CreateMCJITCompiler(

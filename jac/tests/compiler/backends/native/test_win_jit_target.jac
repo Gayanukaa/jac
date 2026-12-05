@@ -1,15 +1,16 @@
-"""The Windows JIT target machine. arm64 keeps LLVM's small code model, so a
-frame over 4 KiB probes the stack with `bl __chkstk` that the ELF writer takes."""
+"""The Windows arm64 JIT: LLVM's small code model, so a frame over 4 KiB probes
+with `bl __chkstk`, and the contiguous memory manager every 64-bit arm host uses."""
 import os;
 import types;
 import from typing { cast }
-import from unittest.mock { patch }
+import from unittest.mock { MagicMock, patch }
 import from jaclang.compiler.backends.native.link_plan {
     ArtifactKind,
     LinkPlan,
     _target_machine
 }
 import jaclang.compiler.backends.native.llvm.binding as llvm;
+import from jaclang.compiler.backends.native.llvm.binding { ffi }
 
 glob BIG_FRAME_IR: str = """
 declare void @use(ptr)
@@ -46,4 +47,28 @@ test "the x86_64 windows and linux jits keep the jitdefault target machine" {
         == "x86_64-pc-windows-msvc-elf";
     assert _jit_tm("aarch64-unknown-linux-gnu", "posix").triple
         == "aarch64-unknown-linux-gnu";
+}
+
+test "windows ARM64 jits through the contiguous memory manager like arm64 and aarch64" {
+    for (machine, want) in [
+        ("ARM64", True),
+        ("arm64", True),
+        ("aarch64", True),
+        ("AMD64", False),
+        ("x86_64", False)
+    ] {
+        create = MagicMock(side_effect=LookupError);
+        with patch("platform.machine", return_value=machine), patch.object(
+            ffi.lib, "LLVMPY_CreateMCJITCompiler", create
+        ) {
+            raised = False;
+            try {
+                llvm.create_mcjit_compiler(None, None);
+            } except LookupError {
+                raised = True;
+            }
+            assert raised;
+        }
+        assert create.call_args.args[2] is want , machine;
+    }
 }
