@@ -18,7 +18,7 @@ function Get-JacRepo {
 function Get-JacMarkerName { '.jac-install' }
 function Get-JacMarkerValue { 'installed-by-jaseci-labs-install-script' }
 
-# Overrides so a mirror can stand in for GitHub, as in install.sh.
+# Overrides so a mirror can stand in for GitHub.
 function Get-JacApiBase {
     if ($env:JAC_INSTALL_API_URL) { return $env:JAC_INSTALL_API_URL.TrimEnd('/') }
     "https://api.github.com/repos/$(Get-JacRepo)"
