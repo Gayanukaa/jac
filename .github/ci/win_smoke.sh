@@ -15,9 +15,16 @@ expect() {
   return 1
 }
 
+# Sets out to the command's output and prints it; fails on a nonzero exit.
+run() {
+  local rc=0
+  out="$("$@" 2>&1 | tr -d '\r')" || rc=$?
+  printf '%s\n' "$out"
+  [ "$rc" -eq 0 ] || { echo "::error::exit $rc: $*"; exit 1; }
+}
+
 echo "== --version"
-out="$("$BIN" --version 2>&1 | tr -d '\r')"
-printf '%s\n' "$out"
+run "$BIN" --version
 grep -qE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$out"
 
 cat > args.jac <<'EOF'
@@ -47,8 +54,7 @@ EOF
 
 # jac run regressions: multi-arg print and try/raise under the JIT.
 echo "== run args.jac"
-out="$(JAC_NA_DEBUG=1 "$BIN" run args.jac 2>&1 | tr -d '\r')"
-printf '%s\n' "$out"
+run env JAC_NA_DEBUG=1 "$BIN" run args.jac
 grep -q '^\[jit\]' <<<"$out" || { echo "::error::jac run did not use the JIT"; exit 1; }
 expect "args 1 2.5 True None [1, 2] x" "$out"
 expect "caught boom" "$out"
@@ -68,8 +74,7 @@ EOF
 
 # zlib and bz2 have no Windows DLL; the JIT must link their IR floors.
 echo "== run clib.jac"
-out="$("$BIN" run clib.jac 2>&1 | tr -d '\r')"
-printf '%s\n' "$out"
+run env JAC_NA_DEBUG=1 "$BIN" run clib.jac
 if grep -q 'did not lower' <<<"$out"; then
   echo "::error::clib.jac fell back from the JIT"; exit 1
 fi
@@ -84,9 +89,8 @@ with entry {
 EOF
 
 echo "== build --native hello.jac"
-"$BIN" build hello.jac --native -o hello.exe
-out="$(./hello.exe | tr -d '\r')"
-printf '%s\n' "$out"
+run "$BIN" build hello.jac --native -o hello.exe
+run ./hello.exe
 expect "hello from jac on windows" "$out"
 expect "sum = 10" "$out"
 
