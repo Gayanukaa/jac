@@ -61,12 +61,44 @@ impl prepare_cache_root(base: str) {
 }
 
 impl cache_root -> str {
-    pid = int(__jac_platform_id());
-    base = cache_home_rule(
-        pid,
+    if int(__jac_platform_id()) == 2 {
+        return windows_cache_root();
+    }
+    home: str = os.environ.get("HOME", "");
+    base: str = os.environ.get("JAC_CACHE_HOME", "");
+    if base != "" {
+        if base.startswith("~/") and home != "" {
+            base = home + base[1:len(base)];
+        }
+    } else {
+        xdg: str = os.environ.get("XDG_CACHE_HOME", "");
+        if xdg != "" {
+            base = xdg + "/jac";
+        } elif home != "" {
+            base = platform_cache_home(home);
+        }
+    }
+    if base != "" and dir_writable(base) {
+        prepare_cache_root(base);
+        return base;
+    }
+    tmp: str = os.environ.get("TMPDIR", "");
+    if tmp == "" {
+        tmp = "/tmp";
+    }
+    fallback: str = f"{tmp}/jac-cache-{int(getuid())}";
+    if not dir_writable(fallback) {
+        die("no writable cache directory (set JAC_CACHE_HOME or TMPDIR)");
+        return "";
+    }
+    prepare_cache_root(fallback);
+    return fallback;
+}
+
+impl windows_cache_root -> str {
+    base = windows_cache_home(
         os.environ.get("JAC_CACHE_HOME", ""),
         os.environ.get("XDG_CACHE_HOME", ""),
-        os.environ.get("HOME", ""),
         os.environ.get("LOCALAPPDATA", ""),
         os.environ.get("USERPROFILE", "")
     );
@@ -75,29 +107,15 @@ impl cache_root -> str {
         return base;
     }
     tmp: str = os.environ.get("TMPDIR", "");
-    fallback = "";
-    if pid == 2 {
-        if tmp == "" {
-            tmp = os.environ.get("TMP", "");
-        }
-        if tmp == "" {
-            tmp = os.environ.get("TEMP", "");
-        }
-        if tmp != "" {
-            fallback = tmp + "/jac-cache";
-        }
-    } else {
-        if tmp == "" {
-            tmp = "/tmp";
-        }
-        fallback = f"{tmp}/jac-cache-{int(getuid())}";
+    if tmp == "" {
+        tmp = os.environ.get("TMP", "");
     }
-    if fallback == "" or not dir_writable(fallback) {
-        if pid == 2 {
-            die("no writable cache directory (set JAC_CACHE_HOME)");
-        } else {
-            die("no writable cache directory (set JAC_CACHE_HOME or TMPDIR)");
-        }
+    if tmp == "" {
+        tmp = os.environ.get("TEMP", "");
+    }
+    fallback = tmp + "/jac-cache";
+    if tmp == "" or not dir_writable(fallback) {
+        die("no writable cache directory (set JAC_CACHE_HOME)");
         return "";
     }
     prepare_cache_root(fallback);
