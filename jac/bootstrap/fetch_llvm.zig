@@ -23,6 +23,8 @@ const LlvmRelease = struct {
     zip_size: u64,
     upstream: bool,
     host_libs: ?HostLibs = null,
+    /// A slice built on an llvm-slice fork names that fork's release base.
+    slice_base: ?[]const u8 = null,
 };
 
 /// zlib/zstd archives a slice references, from llvm-slice's runtimes release.
@@ -95,7 +97,7 @@ pub fn main(init: std.process.Init) !void {
     }
     if (!libs_ok) {
         const hl = rel.host_libs.?;
-        try fetchHostLibs(io, gpa, a, args[3], slice_root, hl);
+        try fetchHostLibs(io, gpa, a, args[3], slice_root, rel);
         if (!try allPresent(io, a, slice_root, hl.files)) die("fetch-llvm: the runtimes release lacks a pinned host lib", .{});
     }
     log("fetch-llvm: ready at {s}", .{slice_root});
@@ -132,7 +134,12 @@ fn readLlvmRelease(io: Io, a: Allocator, path: []const u8, osarch: []const u8) !
             else => die("fetch-llvm: upstream must be a bool", .{}),
         },
         .host_libs = if (field(slice, "host_libs")) |hl| try readHostLibs(a, hl, path) else null,
+        .slice_base = optString(slice, "slice_base", path),
     };
+}
+
+fn optString(table: std.json.Value, key: []const u8, path: []const u8) ?[]const u8 {
+    return if (field(table, key) != null) jsonString(table, key, path) else null;
 }
 
 fn readHostLibs(a: Allocator, hl: std.json.Value, path: []const u8) !HostLibs {
@@ -187,17 +194,20 @@ fn jsonString(table: std.json.Value, key: []const u8, path: []const u8) []const 
 
 fn fetchLlvmSlice(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, slice_root: []const u8, rel: LlvmRelease, macos: bool) !void {
     const llvm = llvmPins(io, a, pins_path);
+    const base = rel.slice_base orelse llvm.slice_base;
     const slice_tag = try std.fmt.allocPrint(a, "v{s}", .{llvm.version});
-    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-dev.zip", .{ llvm.slice_base, slice_tag, llvm.version, rel.triple });
-    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-manifest.json", .{ llvm.slice_base, slice_tag, llvm.version, rel.triple });
+    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-dev.zip", .{ base, slice_tag, llvm.version, rel.triple });
+    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-{s}-manifest.json", .{ base, slice_tag, llvm.version, rel.triple });
     log("fetch-llvm: slice range-fetch (~84 MB) from llvm-slice {s} {s}", .{ slice_tag, rel.triple });
     try rangeFetch(io, gpa, a, zip_url, man_url, rel.manifest_sha256, rel.zip_size, .{ .slice = macos }, slice_root);
 }
 
-fn fetchHostLibs(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, slice_root: []const u8, hl: HostLibs) !void {
+fn fetchHostLibs(io: Io, gpa: Allocator, a: Allocator, pins_path: []const u8, slice_root: []const u8, rel: LlvmRelease) !void {
     const llvm = llvmPins(io, a, pins_path);
-    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-dev.zip", .{ llvm.slice_base, hl.tag, llvm.version });
-    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-manifest.json", .{ llvm.slice_base, hl.tag, llvm.version });
+    const hl = rel.host_libs.?;
+    const base = rel.slice_base orelse llvm.slice_base;
+    const zip_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-dev.zip", .{ base, hl.tag, llvm.version });
+    const man_url = try std.fmt.allocPrint(a, "{s}/{s}/llvm-{s}-runtimes-manifest.json", .{ base, hl.tag, llvm.version });
     log("fetch-llvm: host libs range-fetch from llvm-slice {s}", .{hl.tag});
     try rangeFetch(io, gpa, a, zip_url, man_url, hl.manifest_sha256, hl.zip_size, .{ .files = hl.files }, slice_root);
 }
@@ -498,6 +508,16 @@ test "manifestShaMap reads a runtimes manifest's files table" {
     const manifest = "{\"files\": {\"host/windows-x86_64/libz.a\": {\"sha256\": \"" ++ sha ++ "\", \"size\": 1}}}";
     const map = try manifestShaMap(arena.allocator(), manifest, &sha256Hex(manifest));
     try std.testing.expectEqualStrings(sha, &map.get("host/windows-x86_64/libz.a").?);
+}
+
+test "optString reads a slice's own release base and is null without one" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const fork = "{\"slice_base\": \"https://github.com/o/llvm-slice/releases/download\"}";
+    const with = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), fork, .{});
+    const without = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), "{}", .{});
+    try std.testing.expectEqualStrings("https://github.com/o/llvm-slice/releases/download", optString(with, "slice_base", "pins.json").?);
+    try std.testing.expect(optString(without, "slice_base", "pins.json") == null);
 }
 
 test "sliceWanted selects llvm libs and headers" {

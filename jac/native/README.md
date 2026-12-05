@@ -39,7 +39,9 @@ x86_64-windows-gnu` against the mingw-w64 libc++ slice (`windowsShim` in
 `build.zig`). `-DHAVE_DECLSPEC_DLL` makes `core.h` export the API with
 `__declspec(dllexport)`. That slice is built with zlib and zstd, so `fetch-llvm`
 also fetches the static `libz.a` and `libzstd.a` pinned under `host_libs` in
-`bootstrap/pins.json`. `mingw_compat.cpp` is first-party, not llvmlite code. It
+`bootstrap/pins.json`. A slice row with `slice_base` fetches the slice and its
+host libs from that llvm-slice release base instead of `llvm.slice_base`.
+`mingw_compat.cpp` is first-party, not llvmlite code. It
 gives the slice's `_setjmp` import a target, because ucrtbase has no `_setjmp`.
 
 `zig build jacllvm` builds just the shim (`jac/zig-out/lib/libjacllvm.so`, 310
