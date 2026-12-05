@@ -509,7 +509,6 @@ jobs:
           - { osarch: windows-aarch64, runner: windows-11-arm, artifact: win-port-jac-exe-aarch64 }
     name: win-jac (${{ matrix.osarch }})
     runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.osarch == 'windows-aarch64' }}
     timeout-minutes: 150
     defaults:
       run:
@@ -591,8 +590,7 @@ jobs:
 
   # scripts/test_install_ps1.ps1 serves the artifact from a 127.0.0.1 mirror.
   win-install-ps1:
-    # Runs even if the aarch64 win-jac leg failed; it uses the x86_64 artifact.
-    if: ${{ !cancelled() && github.repository_owner == 'Gayanukaa' }}
+    if: github.repository_owner == 'Gayanukaa'
     needs: win-jac
     runs-on: windows-latest
     timeout-minutes: 30
