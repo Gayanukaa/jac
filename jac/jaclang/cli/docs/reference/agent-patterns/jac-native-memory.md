@@ -155,4 +155,4 @@ Under `--memory nogc` an enforced module compiles **headerless**: owned payloads
 - A shared library (`--lib`) exports `jac_retain`/`jac_release` for host-side lifetime management **only when built under a managed gc mode**; a zero-RC (`--memory nogc`) library has no RC helpers to wrap, so those exports are absent by design.
 - Spell the must-consume marker `lin`, not `linear`. A static ownership contract does not validate aliases hidden behind `any`, opaque C/Wasm handles, or separately obtained managed references.
 - `managed(x)` is the identity function on the Python backend; annotations there are checked, then erased.
-- `jac build <app>` does not take the gc flags; use file-level `jac build --native` for zero-RC builds.
+- `jac build --as native` does not take the gc flags; use file-level `jac build --native` for zero-RC builds.
