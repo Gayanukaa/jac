@@ -484,6 +484,10 @@ impl pool_available -> bool {
 }
 
 impl worker_rss_mb -> int {
+    if os.name == "nt" {
+        return 0;
+    }
+    import resource;
     import sys;
 
     if sys.platform == "linux" {
@@ -502,11 +506,6 @@ impl worker_rss_mb -> int {
             );
             return int(resident_kb.strip()) // 1024;
         } except (OSError, ValueError, subprocess.SubprocessError) {}
-    }
-    try {
-        import resource;
-    } except ImportError {
-        return 0;
     }
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss;
     return int(peak // (1024 * 1024))
@@ -619,8 +618,7 @@ impl memory_headroom_bytes(
             known.append(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"));
         } except (ValueError, OSError, AttributeError) {}
     }
-    import sys;
-    if not known and sys.platform == "win32" {
+    if not known and os.name == "nt" {
         try {
             import ctypes;
             status = (ctypes.c_ulonglong * 8)();

@@ -418,14 +418,16 @@ impl stage_tree(
 ) {
     log("==> staging runtime tree (shared libpython + stdlib + site)");
     win = windows_tree(python_dir);
-    lib_dst = os.path.join(stage, "python")
-        if win
-        else os.path.join(stage, "python", "lib");
+    lib_dst = os.path.join(stage, "python", "lib");
+    if win {
+        lib_dst = os.path.join(stage, "python");
+    }
     make_dirs(lib_dst);
 
-    python_lib = os.path.join(python_dir, "install")
-        if win
-        else os.path.join(python_dir, "install", "lib");
+    python_lib = os.path.join(python_dir, "install", "lib");
+    if win {
+        python_lib = os.path.join(python_dir, "install");
+    }
     found = find_libpython(python_lib);
     staged_lib = os.path.join(lib_dst, found.bare);
     copy_file(os.path.join(python_lib, found.src), staged_lib);
@@ -477,16 +479,18 @@ impl stage_tree(
 }
 
 impl stage_stdlib(python_lib: str, lib_dst: str) {
-    stdlib_name = "Lib"
-        if file_exists(os.path.join(python_lib, libpython_dll()))
-        else f"python{py_ver()}";
-    stdlib_dst = os.path.join(lib_dst, stdlib_name);
-    stdlib_src = os.path.join(python_lib, stdlib_name);
-    skip_fn = skip_none;
-    if stdlib_name == "Lib" {
-        skip_fn = lambda (p: str) -> bool { skip_windows_stage(stdlib_src, p); };
+    stdlib_dst = os.path.join(lib_dst, f"python{py_ver()}");
+    if file_exists(os.path.join(python_lib, libpython_dll())) {
+        stdlib_src = os.path.join(python_lib, "Lib");
+        stdlib_dst = os.path.join(lib_dst, "Lib");
+        copy_tree(
+            stdlib_src,
+            stdlib_dst,
+            lambda (p: str) -> bool { skip_windows_stage(stdlib_src, p); }
+        );
+    } else {
+        copy_tree(os.path.join(python_lib, f"python{py_ver()}"), stdlib_dst, skip_none);
     }
-    copy_tree(stdlib_src, stdlib_dst, skip_fn);
     for d in STDLIB_PRUNE {
         delete_tree(os.path.join(stdlib_dst, d));
     }

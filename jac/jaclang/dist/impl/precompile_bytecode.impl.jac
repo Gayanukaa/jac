@@ -1768,11 +1768,6 @@ impl run_precompile(
         );
     }
     jac_files = sharded;
-    fanout_child = sys.platform == "win32"
-        and bool(os.environ.get("JAC_PRECOMPILE_FANOUT"));
-    if fanout_child {
-        jac_files = _shard_sources(jac_files, "JAC_PRECOMPILE_FANOUT") or [];
-    }
 
     if not jac_files and not exclude_seed {
         console.print("  No .jac files to precompile.");
@@ -1781,34 +1776,37 @@ impl run_precompile(
 
     out_dir = precompiled_dir / pyver;
     out_dir.mkdir(parents=True, exist_ok=True);
-    pkg_path = Path(package_dir);
-    if not fanout_child {
-        (precompiled_dir / RESULT_NAME).unlink(missing_ok=True);
+    (precompiled_dir / RESULT_NAME).unlink(missing_ok=True);
 
-        prune_stale_precompiled_dirs(precompiled_dir, pyver);
-        expected: set[str] = {
-            str(Path(p).relative_to(pkg_path).with_suffix(".jir")) for p in jac_files
-        };
-        keep_seeded = seal and pkg_name != "jaclang";
-        for old_jir in sorted(out_dir.rglob("*.jir")) {
-            rel_jir = old_jir.relative_to(out_dir);
-            if str(rel_jir) in expected {
+    prune_stale_precompiled_dirs(precompiled_dir, pyver);
+    pkg_path = Path(package_dir);
+    expected: set[str] = {
+        str(Path(p).relative_to(pkg_path).with_suffix(".jir")) for p in jac_files
+    };
+    keep_seeded = seal and pkg_name != "jaclang";
+    for old_jir in sorted(out_dir.rglob("*.jir")) {
+        rel_jir = old_jir.relative_to(out_dir);
+        if str(rel_jir) in expected {
+            continue;
+        }
+        source = pkg_path / rel_jir.with_suffix(".jac");
+        if keep_seeded and source.is_file() {
+            existing = old_jir.read_bytes();
+            with served_codespace(package_dir) {
+                seeded = precompiled_jir_matches_source(
+                    existing, str(source), package_root=package_dir
+                );
+            }
+            if seeded and embed_src == (read_debug_source(existing) is not None) {
                 continue;
             }
-            source = pkg_path / rel_jir.with_suffix(".jac");
-            if keep_seeded and source.is_file() {
-                existing = old_jir.read_bytes();
-                with served_codespace(package_dir) {
-                    seeded = precompiled_jir_matches_source(
-                        existing, str(source), package_root=package_dir
-                    );
-                }
-                if seeded and embed_src == (read_debug_source(existing) is not None) {
-                    continue;
-                }
-            }
-            old_jir.unlink();
         }
+        old_jir.unlink();
+    }
+    fanout_child = sys.platform == "win32"
+        and bool(os.environ.get("JAC_PRECOMPILE_FANOUT"));
+    if fanout_child {
+        jac_files = _shard_sources(jac_files, "JAC_PRECOMPILE_FANOUT") or [];
     }
 
     raw_jobs = jobs_setting("precompile", jobs_arg);
