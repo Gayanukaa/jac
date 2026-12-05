@@ -26,6 +26,7 @@
 //!   zig build -Dpayload=PATH       # pack an existing payload
 //!
 const std = @import("std");
+const builtin = @import("builtin");
 // Pinned toolchain inputs (Python, LLVM slices), read from bootstrap/pins.json --
 // the single source of truth shared with the Jac payload tool.
 const pins = @import("bootstrap/pins.zig");
@@ -125,6 +126,8 @@ pub fn build(b: *std.Build) void {
     // the generic CPU of its triple; this pin governs the C/C++ shim.)
     const target = if (b.user_input_options.contains("target"))
         b.standardTargetOptions(.{})
+    else if (x64OnArm64())
+        b.resolveTargetQuery(.{ .cpu_model = .baseline, .cpu_arch = .aarch64 })
     else
         b.resolveTargetQuery(.{ .cpu_model = .baseline });
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSmall });
@@ -146,7 +149,7 @@ pub fn build(b: *std.Build) void {
     // build tooling itself -- which is why both are fetched by Zig seeds and not
     // by the Jac payload tool (#8785). Both validate their pins before reusing
     // an installed tree.
-    const host_osarch = osArchString(b.graph.host.result) orelse {
+    const host_osarch = if (x64OnArm64()) "windows-aarch64" else osArchString(b.graph.host.result) orelse {
         // Unsupported build host: only the shim/test steps are available.
         return;
     };
@@ -540,6 +543,20 @@ fn osArchString(t: std.Target) ?[]const u8 {
         else => null,
     };
 }
+
+/// arm64 Windows runs x86_64 Zig: 0.16 crashes there (ziglang/zig#31865).
+fn x64OnArm64() bool {
+    if (builtin.os.tag != .windows or builtin.cpu.arch != .x86_64) return false;
+    const w = std.os.windows;
+    const k32 = struct {
+        extern "kernel32" fn IsWow64Process2(p: w.HANDLE, pm: *w.USHORT, nm: ?*w.USHORT) callconv(.winapi) w.BOOL;
+    };
+    var process: w.USHORT = 0;
+    var native: w.USHORT = 0;
+    // 0xAA64 is IMAGE_FILE_MACHINE_ARM64.
+    return k32.IsWow64Process2(w.GetCurrentProcess(), &process, &native).toBool() and native == 0xAA64;
+}
+
 fn addLlvmShim(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?Shim {
     const shim_file = shimFileName(target);
 
