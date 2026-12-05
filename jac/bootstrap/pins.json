@@ -69,6 +69,21 @@
           "zip_size": 43712092,
           "files": ["host/windows-x86_64/libz.a", "host/windows-x86_64/libzstd.a"]
         }
+      },
+      "windows-aarch64": {
+        "_comment": "The windows-x86_64 slice built for aarch64-w64-mingw32 (llvm/windows.sh <install> <targets> aarch64). Published on an llvm-slice fork until llvm-slice ships one, so it names that fork's release base.",
+        "dirname": "LLVM-22.1.8-Windows-ARM64-libcxx-lld",
+        "triple": "aarch64-windows-libcxx-lld",
+        "manifest_sha256": "12b8edb7e097540514408a15442bf8b0790b343f5fb08a18a4bff19ae27cab47",
+        "zip_size": 136047032,
+        "upstream": false,
+        "slice_base": "https://github.com/Gayanukaa/llvm-slice/releases/download",
+        "host_libs": {
+          "tag": "runtimes-v22.1.8-101",
+          "manifest_sha256": "1508b96a93152d95f862d299ee0ac81cbc8dbd66bc685088aac7bb9c6e956254",
+          "zip_size": 50440877,
+          "files": ["host/windows-aarch64/libz.a", "host/windows-aarch64/libzstd.a"]
+        }
       }
     }
   }
