@@ -163,7 +163,8 @@ impl _reserved_c_symbols -> frozenset[str] {
         "perror getline getdelim popen pclose "
         "stdin stdout stderr __stdinp __stdoutp __stderrp "
         "atof atoi atol atoll strtod strtof strtold strtol strtoll strtoul strtoull "
-        "rand srand rand_s "
+        "rand srand "
+        "rand_s "
         "aligned_alloc calloc free malloc realloc posix_memalign malloc_size "
         "malloc_usable_size "
         "abort atexit at_quick_exit exit _exit _Exit quick_exit getenv setenv "
@@ -348,6 +349,9 @@ impl native_display_text(text: str) -> str {
 }
 
 impl native_def_symbol(name: str) -> str {
+    if name == "rand_s" and native_target_os() != "windows" {
+        return name;
+    }
     return f"__jac_def_{name}" if name in NATIVE_RESERVED_C_SYMBOLS else name;
 }
 
