@@ -158,8 +158,8 @@ jobs:
             {"os": "ubuntu-24.04", "platform": "linux-x86_64", "zig_target": "x86_64-linux-gnu.2.17"},
             {"os": "ubuntu-24.04-arm", "platform": "linux-aarch64", "zig_target": "aarch64-linux-gnu.2.17"},
             {"os": "macos-15",         "platform": "macos-aarch64", "zig_target": "aarch64-macos.14.0"},
-            {"os": "macos-15-intel",   "platform": "macos-x86_64",  "zig_target": "x86_64-macos.12.0", "manual": true},
-            {"os": "windows-2025",     "platform": "windows-x86_64", "manual": true}
+            {"os": "windows-2025",     "platform": "windows-x86_64", "manual": true},
+            {"os": "macos-15-intel",   "platform": "macos-x86_64",  "zig_target": "x86_64-macos.12.0", "manual": true}
           ]'
           if [ -n "${ONLY:-}" ]; then
             LEGS="$(jq -c --arg only "$ONLY" \
@@ -222,10 +222,10 @@ jobs:
     # -- all of them `needs: build` -- run while one platform is down. Legs
     # without the key resolve to false and keep vetoing as they always have.
     continue-on-error: ${{ matrix.optional || false }}
-    # Bash on every leg; on Windows that is Git Bash rather than pwsh.
+    # Git Bash on Windows; elsewhere the runner's own default, bash -e {0}.
     defaults:
       run:
-        shell: bash
+        shell: ${{ startsWith(matrix.os, 'windows') && 'bash' || 'bash -e {0}' }}
     env:
       # -Dtarget flag for zig build: set on release-channel Linux legs, empty
       # (host-native) on the dev channel and macOS.
@@ -279,9 +279,7 @@ jobs:
         id: shim-cache
         uses: actions/cache@v4
         with:
-          path: |
-            jac/jaclang/compiler/backends/native/llvm/libjacllvm.*
-            jac/jaclang/compiler/backends/native/llvm/jacllvm.dll*
+          path: ${{ runner.os == 'Windows' && 'jac/jaclang/compiler/backends/native/llvm/jacllvm.dll*' || 'jac/jaclang/compiler/backends/native/llvm/libjacllvm.*' }}
           key: jac-shim-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('jac/native/**', 'jac/build.zig', 'jac/build.zig.zon', 'jac/bootstrap/pins.json') }}
 
       # Keyed on bootstrap/pins.json to match the entries setup-jac seeds (the
@@ -365,14 +363,14 @@ jobs:
           [ "$RUNNER_OS" = "macOS" ] && EXT=dylib
           [ "$RUNNER_OS" = "Windows" ] && EXT=dll
           ASSET="libjacllvm-${{ matrix.platform }}-${SHIM_KEY}.${EXT}"
-          # Windows Git Bash has sha256sum, not shasum; it marks binary mode " *".
-          SHA256="shasum -a 256"; command -v shasum >/dev/null || SHA256=sha256sum
+          # The runner's Git Bash has sha256sum, not shasum; drop the -a 256.
+          [ "$RUNNER_OS" = "Windows" ] && shasum() { shift 2; sha256sum "$@"; }
           mkdir -p .shim-fetch
           if gh release download deps --repo "$GITHUB_REPOSITORY" \
                --pattern "$ASSET" --pattern "$ASSET.sha256" \
                --dir .shim-fetch --clobber 2>/dev/null \
              && [ -f ".shim-fetch/$ASSET" ] && [ -f ".shim-fetch/$ASSET.sha256" ] \
-             && ( cd .shim-fetch && $SHA256 -c "$ASSET.sha256" ); then
+             && ( cd .shim-fetch && shasum -a 256 -c "$ASSET.sha256" ); then
             echo "hit=true" >> "$GITHUB_OUTPUT"
             echo "file=$GITHUB_WORKSPACE/.shim-fetch/$ASSET" >> "$GITHUB_OUTPUT"
           else
@@ -461,12 +459,8 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: |
           if [ "${{ steps.shim-fetch.outputs.hit }}" = "true" ]; then
-            case "$RUNNER_OS" in
-              Windows) NAME=jacllvm.dll ;;
-              macOS) NAME=libjacllvm.dylib ;;
-              *) NAME=libjacllvm.so ;;
-            esac
-            PLACED="jaclang/compiler/backends/native/llvm/$NAME"
+            PLACED="jaclang/compiler/backends/native/llvm/$(basename "${{ steps.shim-fetch.outputs.file }}" | sed -E 's/^libjacllvm-.*\.(so|dylib)$/libjacllvm.\1/')"
+            [ "$RUNNER_OS" = "Windows" ] && PLACED=jaclang/compiler/backends/native/llvm/jacllvm.dll
             cp "${{ steps.shim-fetch.outputs.file }}" "$PLACED"
             zig build adopt-shim $DTARGET --summary all
           fi
@@ -720,11 +714,14 @@ jobs:
           set -euo pipefail
           ASSET="${{ steps.shim-fetch.outputs.asset }}"
           mkdir -p dist-shim
-          SHA256="shasum -a 256"; command -v shasum >/dev/null || SHA256=sha256sum
-          SHIM_DIR=jac/jaclang/compiler/backends/native/llvm
-          SHIM="$(ls "$SHIM_DIR" | grep -xE '(lib)?jacllvm\.(so|dylib|dll)' | head -n1)"
-          cp "$SHIM_DIR/$SHIM" "dist-shim/$ASSET"
-          ( cd dist-shim && $SHA256 "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # Git Bash has sha256sum, not shasum; it marks binary mode " *".
+            cp jac/jaclang/compiler/backends/native/llvm/jacllvm.dll "dist-shim/$ASSET"
+            ( cd dist-shim && sha256sum "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
+          else
+            cp jac/jaclang/compiler/backends/native/llvm/libjacllvm.* "dist-shim/$ASSET"
+            ( cd dist-shim && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
+          fi
           gh release create deps --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Prebuilt build dependencies (rolling)" \
             --notes "Content-addressed prebuilt build artifacts (LLVMPY shims). Consumed by build-binaries.yml; not for direct download." \
@@ -743,14 +740,18 @@ jobs:
             ASSET="jac-${{ steps.ver.outputs.version }}-${{ matrix.platform }}"
           fi
           mkdir -p dist
-          BIN=zig-out/bin/jac
-          [ "$RUNNER_OS" = "Windows" ] && BIN=zig-out/bin/jac.exe
-          SHA256="shasum -a 256"; command -v shasum >/dev/null || SHA256=sha256sum
-          cp "$BIN" "dist/$ASSET"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # Git Bash has sha256sum, not shasum; it marks binary mode " *".
+            cp zig-out/bin/jac.exe "dist/$ASSET"
+            ( cd dist && sha256sum "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
+            echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cp zig-out/bin/jac "dist/$ASSET"
           # No codesign on macOS: the payload tarball appended past the Mach-O
           # end fails codesign's strict validation; the zig linker's ad-hoc
           # signature is content-based and survives cp.
-          ( cd dist && $SHA256 "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
+          ( cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
 
       - name: Upload to GitHub Release
