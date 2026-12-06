@@ -81,6 +81,29 @@ fi
 expect "zlib True" "$out"
 expect "bz2 True" "$out"
 
+cat > varargs.jac <<'EOF'
+import from msvcrt {
+    def sprintf(buf: ptr[u8], fmt: ptr[u8], *args: any) -> i32;
+    def malloc(n: i64) -> ptr[u8];
+    def free(p: ptr[u8]) -> None;
+}
+with entry {
+    buf = malloc(128);
+    n = sprintf(buf, ptr[u8]("%.2f|%d|%.1f|%s"), 2.5, i32(7), f32(-1.5), "jac");
+    view = buf.view(int(n));
+    print("varargs", "".join([chr(int(view[i])) for i in range(int(n))]));
+    free(buf);
+}
+EOF
+
+# Windows ARM64 passes variadic floats in integer registers, not FP ones.
+echo "== variadic C call, python backend"
+run "$BIN" run --backend python varargs.jac
+expect "varargs 2.50|7|-1.5|jac" "$out"
+echo "== variadic C call, JIT"
+run "$BIN" run varargs.jac
+expect "varargs 2.50|7|-1.5|jac" "$out"
+
 cat > hello.jac <<'EOF'
 with entry {
     print("hello from jac on windows");

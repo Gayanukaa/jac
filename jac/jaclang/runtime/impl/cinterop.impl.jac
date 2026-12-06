@@ -419,6 +419,19 @@ impl c_vararg(value: any, spec_json: str) -> any {
     );
 }
 
+impl _gpr_bits(value: any) -> any {
+    if isinstance(value, ctypes.c_float) {
+        return ctypes.c_uint32(ctypes.c_uint32.from_buffer(value).value);
+    }
+    if isinstance(value, float) {
+        value = ctypes.c_double(value);
+    }
+    if isinstance(value, ctypes.c_double) {
+        return ctypes.c_uint64(ctypes.c_uint64.from_buffer(value).value);
+    }
+    return value;
+}
+
 impl c_cell(spec: str, value: any, scope: any) -> CCell {
     return CCell(_resolve_elem(json.loads(spec), scope), value);
 }
@@ -692,6 +705,10 @@ impl CFunction.init(
 impl CFunction._bind(self: CFunction) -> any {
     fn = getattr(self._lib, self._name);
     fn.argtypes = [_arg_ctype(p[1], self._scope) for p in self._params];
+    if self._variadic and _VARIADIC_FP_IN_GPRS {
+        gpr = {ctypes.c_float: ctypes.c_uint32, ctypes.c_double: ctypes.c_uint64};
+        fn.argtypes = [gpr.get(t, t) for t in fn.argtypes];
+    }
     fn.restype = _ret_ctype(self._ret, self._scope);
     self._fn = fn;
     return fn;
@@ -699,15 +716,21 @@ impl CFunction._bind(self: CFunction) -> any {
 
 impl CFunction.__call__(self: CFunction, *args: any) -> any {
     fn = self._fn if self._fn is not None else self._bind();
+    gpr = self._variadic and _VARIADIC_FP_IN_GPRS;
     keep: list[any] = [];
     c_args: list[any] = [];
     for (i, value) in enumerate(args) {
         if i < len(self._params) {
-            c_args.append(self._to_c(self._params[i][1], value, keep));
+            spec = self._params[i][1];
+            arg = self._to_c(spec, value, keep);
+            if gpr and spec[0] == "s" and spec[1] in ("f32", "f64") {
+                arg = _gpr_bits(_SCALAR_CTYPES[spec[1]](arg));
+            }
+            c_args.append(arg);
         } elif isinstance(value, CCell) {
             c_args.append(ctypes.c_void_p(ctypes.addressof(value.c)));
         } else {
-            c_args.append(value);
+            c_args.append(_gpr_bits(value) if gpr else value);
         }
     }
     raw = fn(*c_args);

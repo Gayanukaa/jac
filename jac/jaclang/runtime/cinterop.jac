@@ -3,6 +3,7 @@ import ctypes.util;
 import json;
 import os;
 import sys;
+import sysconfig;
 import from ctypes.util { find_library }
 
 def shape_ctype(shape: ScalarShape) -> any;
@@ -13,7 +14,8 @@ glob _SCALAR_CTYPES: dict[str, any] = _scalar_ctypes(),
      _C_STRINGS: dict[str, any] = {},
      _C_FUNCTIONS: list[any] = [],
      _C_FUNCTION_TYPES: dict[any, any] = {},
-     _VIEW_RANGE: str = "PtrView index out of range";
+     _VIEW_RANGE: str = "PtrView index out of range",
+     _VARIADIC_FP_IN_GPRS: bool = sysconfig.get_platform() == "win-arm64";
 
 class JacCOpaque {}
 
@@ -142,6 +144,8 @@ class _AapcsVaList(ctypes.Structure) {
 }
 
 def c_vararg(value: any, spec_json: str) -> any;
+
+def _gpr_bits(value: any) -> any;
 
 def c_cell(spec: str, value: any, scope: any) -> CCell;
 

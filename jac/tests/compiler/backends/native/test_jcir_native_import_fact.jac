@@ -467,3 +467,34 @@ test "the emitter unit no longer names the driver" {
         "consuming the stamped verdict"
     );
 }
+
+test "a python-side variadic C call passes floats as integer bits on Windows ARM64" {
+    import ctypes;
+    import from types { SimpleNamespace }
+    import from unittest.mock { MagicMock, patch }
+    import from jaclang.runtime.cinterop { CFunction }
+    params = [["scale", ["s", "f32"]], ["fmt", ["str"]]];
+    for gpr in [False, True] {
+        fmt_fn = MagicMock(return_value=0);
+        call = CFunction(
+            SimpleNamespace(fmt=fmt_fn), "fmt", params, ["s", "i32"], True, {}
+        );
+        with patch("jaclang.runtime.cinterop._VARIADIC_FP_IN_GPRS", gpr) {
+            call(1.5, "%f %d", ctypes.c_double(2.5), ctypes.c_int(7));
+        }
+        (scale, fmt, extra_f, extra_i) = fmt_fn.call_args.args;
+        assert fmt == b"%f %d";
+        assert extra_i.value == 7;
+        if gpr {
+            assert fmt_fn.argtypes == [ctypes.c_uint32, ctypes.c_char_p];
+            assert scale.value
+                == ctypes.c_uint32.from_buffer(ctypes.c_float(1.5)).value;
+            assert extra_f.value
+                == ctypes.c_uint64.from_buffer(ctypes.c_double(2.5)).value;
+        } else {
+            assert fmt_fn.argtypes == [ctypes.c_float, ctypes.c_char_p];
+            assert scale == 1.5;
+            assert isinstance(extra_f, ctypes.c_double) and extra_f.value == 2.5;
+        }
+    }
+}
