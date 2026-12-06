@@ -509,7 +509,7 @@ impl ProjectHost.ct_environment -> CtEnvironment {
             }
             if "windows" in triple or "msvc" in triple or "mingw" in triple {
                 return CtEnvironment(
-                    os="windows", arch=("AMD64" if arch == "x86_64" else arch)
+                    os="windows", arch=("AMD64" if arch == "x86_64" else "ARM64")
                 );
             }
             if "linux" in triple {

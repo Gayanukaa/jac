@@ -820,3 +820,23 @@ test "native dependency caches use the running compiler identity" {
         assert first != current_native_stamp(options.codegen_identity(), "").key();
     }
 }
+
+test "a Windows target spells comptime arch the way Windows reports it" {
+    import from jaclang.compiler.driver.compile_options {
+        push_native_target,
+        pop_native_target
+    }
+    import from jaclang.project.compiler_host { ProjectHost }
+    for (triple, want) in [
+        ("x86_64-pc-windows-msvc", "AMD64"),
+        ("aarch64-pc-windows-msvc", "ARM64")
+    ] {
+        prev = push_native_target(triple);
+        try {
+            env = ProjectHost().ct_environment();
+        } finally {
+            pop_native_target(prev);
+        }
+        assert (env.os, env.arch) == ("windows", want) , triple;
+    }
+}
