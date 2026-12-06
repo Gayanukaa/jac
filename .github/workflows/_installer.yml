@@ -25,9 +25,10 @@ on:
         type: boolean
       windows:
         description: >-
-          Also run scripts/install.ps1 on windows-latest under Windows
-          PowerShell 5.1 and PowerShell 7. Off until a release ships a
-          jac-*-windows-x86_64 asset; the existing legs do not change.
+          Also run scripts/install.ps1 on windows-latest and windows-11-arm
+          under Windows PowerShell 5.1 and PowerShell 7. Off until a release
+          ships jac-*-windows-x86_64 and jac-*-windows-aarch64 assets; the
+          existing legs do not change.
         required: false
         default: false
         type: boolean
@@ -149,12 +150,15 @@ jobs:
 
   installer-windows:
     if: inputs.windows
-    name: installer (windows-latest, windows-x86_64, ${{ matrix.shell }})
-    runs-on: windows-latest
+    name: installer (${{ matrix.leg.os }}, ${{ matrix.leg.platform }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.leg.os }}
     strategy:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
+        leg:
+          - { os: windows-latest, platform: windows-x86_64 }
+          - { os: windows-11-arm, platform: windows-aarch64 }
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -180,8 +184,8 @@ jobs:
             fi
             sleep $((attempt * 10))
           done
-          if ! grep -q "jac-.*-windows-x86_64$" <<<"$assets"; then
-            echo "::error::Latest GitHub Release has no jac-*-windows-x86_64 asset."
+          if ! grep -q "jac-.*-${{ matrix.leg.platform }}$" <<<"$assets"; then
+            echo "::error::Latest GitHub Release has no jac-*-${{ matrix.leg.platform }} asset."
             exit 1
           fi
 
