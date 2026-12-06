@@ -509,7 +509,8 @@ jobs:
           - { osarch: windows-aarch64, runner: windows-11-arm, artifact: win-port-jac-exe-aarch64 }
     name: win-jac (${{ matrix.osarch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
+    # Green builds take 25-41 min; emulated arm64 zig builds have hung for hours.
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
