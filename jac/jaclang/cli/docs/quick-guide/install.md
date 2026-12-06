@@ -37,13 +37,13 @@ curl -fsSL https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/ins
 
 ### Windows
 
-On Windows (x64 or Arm64), install from PowerShell. Windows PowerShell 5.1, built into Windows, and PowerShell 7 both work:
+On Windows, install from PowerShell. Windows PowerShell 5.1, built into Windows, and PowerShell 7 both work:
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1 | iex"
 ```
 
-This puts `jac.exe` in `%LOCALAPPDATA%\Programs\jac\bin` and adds that folder to your user PATH. Pass options through a script block:
+This puts `jac.exe` in `%LOCALAPPDATA%\Programs\jac\bin` and adds that folder to your user PATH. Releases include a Windows x64 binary; Windows Arm64 binaries are in some releases only, and when a release has none `install.ps1` says so. Pass options through a script block:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1))) -Version 0.40.3

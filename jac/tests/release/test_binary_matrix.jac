@@ -19,7 +19,7 @@ test "stable and dev matrices build one official binary per platform" {
     );
     for channel in ["release", "dev"] {
         for (only, tag, count, success) in [
-            ("", "v0.37.1", 3, True),
+            ("", "v0.37.1", 4, True),
             ("macos-x86_64", "v0.37.1", 1, True),
             ("linux-x86_64", "", 1, True),
             ("linux-x86_64", "v0.37.1", 0, False),
