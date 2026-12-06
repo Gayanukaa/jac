@@ -163,6 +163,16 @@ expect "rebuilt" "$out"
 kill "$busy" 2>/dev/null || true
 wait "$busy" 2>/dev/null || true
 
+# cmd and PowerShell launch a built app only if its name ends in .exe.
+echo "== native-binary app build"
+run "$BIN" create --kind native-binary nbapp
+(
+  cd nbapp
+  run "$BIN" build
+  run ./dist/main.exe
+  expect "Hello from nbapp!" "$out"
+)
+
 # Probes every artifact, so it reaches the toolchain host mapping.
 echo "== native status"
 run "$BIN" native status
