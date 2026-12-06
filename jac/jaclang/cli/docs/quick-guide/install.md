@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/ins
 
 ### Windows
 
-On Windows (x64), install from PowerShell. Windows PowerShell 5.1, built into Windows, and PowerShell 7 both work:
+On Windows (x64 or Arm64), install from PowerShell. Windows PowerShell 5.1, built into Windows, and PowerShell 7 both work:
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts/install.ps1 | iex"
