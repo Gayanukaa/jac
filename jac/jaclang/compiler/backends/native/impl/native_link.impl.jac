@@ -239,12 +239,21 @@ impl _win_replace_output(staged: str, final: str) {
     try {
         os.replace(staged, final);
     } except PermissionError {
+        if not os.path.isfile(final) {
+            raise;
+        }
         n = 0;
         while os.path.exists(os.path.join(directory, f"{prefix}{n}")) {
             n += 1;
         }
-        os.replace(final, os.path.join(directory, f"{prefix}{n}"));
-        os.replace(staged, final);
+        aside = os.path.join(directory, f"{prefix}{n}");
+        os.replace(final, aside);
+        try {
+            os.replace(staged, final);
+        } except OSError {
+            os.replace(aside, final);
+            raise;
+        }
     }
 }
 
