@@ -15,7 +15,8 @@ glob _SCALAR_CTYPES: dict[str, any] = _scalar_ctypes(),
      _C_FUNCTIONS: list[any] = [],
      _C_FUNCTION_TYPES: dict[any, any] = {},
      _VIEW_RANGE: str = "PtrView index out of range",
-     _VARIADIC_FP_IN_GPRS: bool = sysconfig.get_platform() == "win-arm64";
+     _VARIADIC_FP_IN_GPRS: bool = sys.platform == "win32"
+         and sysconfig.get_platform() == "win-arm64";
 
 class JacCOpaque {}
 

@@ -724,6 +724,9 @@ impl CFunction.__call__(self: CFunction, *args: any) -> any {
             spec = self._params[i][1];
             arg = self._to_c(spec, value, keep);
             if gpr and spec[0] == "s" and spec[1] in ("f32", "f64") {
+                if isinstance(arg, ctypes._SimpleCData) {
+                    arg = arg.value;
+                }
                 arg = _gpr_bits(_SCALAR_CTYPES[spec[1]](arg));
             }
             c_args.append(arg);

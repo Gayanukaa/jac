@@ -491,6 +491,10 @@ test "a python-side variadic C call passes floats as integer bits on Windows ARM
                 == ctypes.c_uint32.from_buffer(ctypes.c_float(1.5)).value;
             assert extra_f.value
                 == ctypes.c_uint64.from_buffer(ctypes.c_double(2.5)).value;
+            with patch("jaclang.runtime.cinterop._VARIADIC_FP_IN_GPRS", True) {
+                call(ctypes.c_float(1.5), "%d", 7);
+            }
+            assert fmt_fn.call_args.args[0].value == scale.value;
         } else {
             assert fmt_fn.argtypes == [ctypes.c_float, ctypes.c_char_p];
             assert scale == 1.5;
