@@ -4,7 +4,8 @@ impl host_platform -> str {
         "x86_64": "x64",
         "AMD64": "x64",
         "aarch64": "aarch64",
-        "arm64": "aarch64"
+        "arm64": "aarch64",
+        "ARM64": "aarch64"
     };
     system = systems.get(platform.system(), "");
     arch = arches.get(platform.machine(), "");

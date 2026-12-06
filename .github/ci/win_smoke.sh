@@ -94,6 +94,10 @@ run ./hello.exe
 expect "hello from jac on windows" "$out"
 expect "sum = 10" "$out"
 
+# Probes every artifact, so it reaches the toolchain host mapping.
+echo "== native status"
+run "$BIN" native status
+
 echo "== check"
 "$BIN" check hello.jac args.jac
 

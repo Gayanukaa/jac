@@ -231,3 +231,16 @@ test "macOS desktop provisioning needs only the Command Line Tools" {
         }
     }
 }
+
+
+test "Windows AMD64 and ARM64 hosts map to their toolchain pins" {
+    import from jaclang.toolchains.host { host_platform }
+    for (machine, want) in [("AMD64", "windows-x64"), ("ARM64", "windows-aarch64")] {
+        with patch("platform.system", return_value="Windows"), patch(
+            "platform.machine", return_value=machine
+        ) {
+            assert host_platform() == want , machine;
+        }
+        assert want in JDK_ARTIFACTS , want;
+    }
+}
