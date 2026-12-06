@@ -1624,7 +1624,7 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
                 win_import_name
             }
             lib_path = win_import_dll(symbol, lib_path);
-            c_name = win_import_name(symbol);
+            c_name = win_import_name(symbol, lib_path);
         }
         if lib_path is None or lib_path in ("libc.so", "libc.dylib", "c.dll") {
             continue;

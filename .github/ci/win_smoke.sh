@@ -117,6 +117,29 @@ run ./hello.exe
 expect "hello from jac on windows" "$out"
 expect "sum = 10" "$out"
 
+cat > ylib.jac <<'EOF'
+def:pub y1(x: i32) -> i32 {
+    return x * 3;
+}
+EOF
+cat > yuser.jac <<'EOF'
+import from "libylib.dll" {
+    def y1(x: i32) -> i32;
+}
+with entry {
+    print("y1", y1(i32(14)));
+}
+EOF
+
+# ucrtbase spells y1 as _y1; a user DLL's y1 must keep its own name.
+echo "== native-lib export that shares a CRT name"
+run "$BIN" build --native ylib.jac --lib
+run "$BIN" build --native yuser.jac -o yuser.exe
+run ./yuser.exe
+expect "y1 42" "$out"
+run "$BIN" run --backend native yuser.jac
+expect "y1 42" "$out"
+
 # Probes every artifact, so it reaches the toolchain host mapping.
 echo "== native status"
 run "$BIN" native status

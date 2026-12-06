@@ -53,7 +53,7 @@ glob WIN_CRT_DLL: str = "ucrtbase.dll",
 
 def win_import_dll(name: str, declared: (str | None), crt: str = "") -> str;
 
-def win_import_name(name: str) -> str;
+def win_import_name(name: str, dll: str) -> str;
 
 def _win_jmp_ir(triple: str = "") -> str;
 

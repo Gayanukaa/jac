@@ -13,9 +13,12 @@ impl win_import_dll(name: str, declared: (str | None), crt: str = "") -> str {
     return crt or WIN_CRT_DLL;
 }
 
-impl win_import_name(name: str) -> str {
+impl win_import_name(name: str, dll: str) -> str {
     if name.startswith(WIN_UCRT_PREFIX) {
         return name[len(WIN_UCRT_PREFIX):];
+    }
+    if dll.lower() != WIN_CRT_DLL {
+        return name;
     }
     return WIN_CRT_ALIAS.get(name, name);
 }

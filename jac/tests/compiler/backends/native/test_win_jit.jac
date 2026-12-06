@@ -63,13 +63,20 @@ test "a shared pe still calls the floor init from its init" {
 
 test "jit import names map like the pe linker's" {
     assert win_import_dll("__ucrt_fopen", None) == "ucrtbase.dll";
-    assert win_import_name("__ucrt_fopen") == "fopen";
-    assert win_import_name("strdup") == "_strdup";
-    assert win_import_name("malloc") == "malloc";
+    assert win_import_name("__ucrt_fopen", "ucrtbase.dll") == "fopen";
+    assert win_import_name("strdup", "ucrtbase.dll") == "_strdup";
+    assert win_import_name("malloc", "ucrtbase.dll") == "malloc";
     assert win_import_dll("__chkstk", None) == "kernel32.dll";
     assert win_import_dll("fopen", "libc.so") == "ucrtbase.dll";
     assert win_import_dll("fopen", "c.dll") == "ucrtbase.dll";
     assert win_import_dll("zf", "C:\\deps\\zlib1.dll") == "zlib1.dll";
+}
+
+test "only ucrtbase imports take the crt's spelling of a posix name" {
+    assert win_import_name("read", "ucrtbase.dll") == "_read";
+    assert win_import_name("read", "UCRTBASE.DLL") == "_read";
+    assert win_import_name("read", "libmylib.dll") == "read";
+    assert win_import_name("time", "kernel32.dll") == "time";
 }
 
 def _host_crt -> any {
@@ -107,8 +114,8 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
     plan = build_link_plan(prog, [src], opts);
 
     mapped: dict[str, str] = {};
-    def record_name(name: str) -> str {
-        mapped[name] = win_import_name(name);
+    def record_name(name: str, dll: str) -> str {
+        mapped[name] = win_import_name(name, dll);
         return mapped[name];
     }
     seen: list[tuple[str, str]] = [];

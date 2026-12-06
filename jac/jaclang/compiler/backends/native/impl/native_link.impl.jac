@@ -575,7 +575,7 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
         names = by_dll[dll];
         implib = os.path.join(work, f"import{index}.lib");
         llvm.write_import_library(
-            dll, implib, machine, names, [win_import_name(n) for n in names]
+            dll, implib, machine, names, [win_import_name(n, dll) for n in names]
         );
         args.append(implib);
         index += 1;
