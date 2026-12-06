@@ -2565,6 +2565,92 @@ declare dso_local i32 @SetConsoleOutputCP(i32 noundef) local_unnamed_addr #1
 
 declare dso_local i32 @SetConsoleCP(i32 noundef) local_unnamed_addr #1
 
+define dso_local ptr @__jac_win_utf8_argv(ptr noundef writeonly captures(none) %0) local_unnamed_addr #0 {
+  %2 = tail call i32 @_configure_wide_argv(i32 noundef 1) #10
+  %3 = tail call ptr @__p___argc() #10
+  %4 = load i32, ptr %3, align 4
+  %5 = tail call ptr @__p___wargv() #10
+  %6 = load ptr, ptr %5, align 8
+  %7 = icmp sgt i32 %4, 0
+  br i1 %7, label %8, label %10
+
+8:                                                ; preds = %1
+  %9 = zext nneg i32 %4 to i64
+  br label %19
+
+10:                                               ; preds = %19, %1
+  %11 = phi i32 [ 0, %1 ], [ %26, %19 ]
+  %12 = sext i32 %4 to i64
+  %13 = shl nsw i64 %12, 3
+  %14 = add nsw i64 %13, 8
+  %15 = zext nneg i32 %11 to i64
+  %16 = add nsw i64 %14, %15
+  %17 = tail call ptr @malloc(i64 noundef %16) #10
+  %18 = icmp eq ptr %17, null
+  br i1 %18, label %52, label %29
+
+19:                                               ; preds = %8, %19
+  %20 = phi i64 [ 0, %8 ], [ %27, %19 ]
+  %21 = phi i32 [ 0, %8 ], [ %26, %19 ]
+  %22 = getelementptr inbounds nuw ptr, ptr %6, i64 %20
+  %23 = load ptr, ptr %22, align 8
+  %24 = tail call i32 @WideCharToMultiByte(i32 noundef 65001, i32 noundef 0, ptr noundef %23, i32 noundef -1, ptr noundef null, i32 noundef 0, ptr noundef null, ptr noundef null) #10
+  %25 = tail call i32 @llvm.smax.i32(i32 %24, i32 1)
+  %26 = add nuw nsw i32 %25, %21
+  %27 = add nuw nsw i64 %20, 1
+  %28 = icmp eq i64 %27, %9
+  br i1 %28, label %10, label %19
+
+29:                                               ; preds = %10
+  %30 = getelementptr inbounds ptr, ptr %17, i64 %12
+  br i1 %7, label %31, label %34
+
+31:                                               ; preds = %29
+  %32 = getelementptr inbounds nuw i8, ptr %30, i64 8
+  %33 = zext nneg i32 %4 to i64
+  br label %35
+
+34:                                               ; preds = %45, %29
+  store ptr null, ptr %30, align 8
+  br label %52
+
+35:                                               ; preds = %31, %45
+  %36 = phi i64 [ 0, %31 ], [ %50, %45 ]
+  %37 = phi ptr [ %32, %31 ], [ %48, %45 ]
+  %38 = phi i32 [ %11, %31 ], [ %49, %45 ]
+  %39 = getelementptr inbounds nuw ptr, ptr %17, i64 %36
+  store ptr %37, ptr %39, align 8
+  %40 = getelementptr inbounds nuw ptr, ptr %6, i64 %36
+  %41 = load ptr, ptr %40, align 8
+  %42 = tail call i32 @WideCharToMultiByte(i32 noundef 65001, i32 noundef 0, ptr noundef %41, i32 noundef -1, ptr noundef nonnull %37, i32 noundef %38, ptr noundef null, ptr noundef null) #10
+  %43 = icmp slt i32 %42, 1
+  br i1 %43, label %44, label %45
+
+44:                                               ; preds = %35
+  store i8 0, ptr %37, align 1
+  br label %45
+
+45:                                               ; preds = %44, %35
+  %46 = phi i32 [ 1, %44 ], [ %42, %35 ]
+  %47 = zext nneg i32 %46 to i64
+  %48 = getelementptr inbounds nuw i8, ptr %37, i64 %47
+  %49 = sub nsw i32 %38, %46
+  %50 = add nuw nsw i64 %36, 1
+  %51 = icmp eq i64 %50, %33
+  br i1 %51, label %34, label %35
+
+52:                                               ; preds = %10, %34
+  %53 = phi i32 [ %4, %34 ], [ 0, %10 ]
+  store i32 %53, ptr %0, align 4
+  ret ptr %17
+}
+
+declare dso_local i32 @_configure_wide_argv(i32 noundef) local_unnamed_addr #1
+
+declare dso_local ptr @__p___argc() local_unnamed_addr #1
+
+declare dso_local ptr @__p___wargv() local_unnamed_addr #1
+
 declare dso_local i32 @MultiByteToWideChar(i32 noundef, i32 noundef, ptr noundef, i32 noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
 
 declare dso_local i32 @GetFileAttributesW(ptr noundef) local_unnamed_addr #1

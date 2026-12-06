@@ -57,6 +57,9 @@ int memcmp(const void *a, const void *b, size_t count);
 void *memchr(const void *block, int value, size_t count);
 char *getenv(const char *name);
 int _putenv_s(const char *name, const char *value);
+int _configure_wide_argv(int mode);
+int *__p___argc(void);
+wchar ***__p___wargv(void);
 void *__ucrt_fopen(const char *path, const char *mode);
 int __ucrt_rename(const char *from, const char *to);
 int _open(const char *path, int flags, int mode);
@@ -988,4 +991,29 @@ void __jac_win_floor_init(void) {
     setlocale(2 /* LC_CTYPE */, ".UTF-8");
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
+}
+
+/* The command line in UTF-8; the CRT's narrow argv uses the ANSI code page. */
+char **__jac_win_utf8_argv(int *argc) {
+    _configure_wide_argv(1);
+    int count = *__p___argc();
+    wchar **wide = *__p___wargv();
+    int total = 0;
+    for (int i = 0; i < count; i++) {
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, NULL, 0, NULL, NULL);
+        total += bytes > 0 ? bytes : 1;
+    }
+    char **argv = malloc(((size_t)count + 1) * sizeof(char *) + (size_t)total);
+    if (!argv) { *argc = 0; return NULL; }
+    char *text = (char *)(argv + count + 1);
+    for (int i = 0; i < count; i++) {
+        argv[i] = text;
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, text, total, NULL, NULL);
+        if (bytes <= 0) { *text = 0; bytes = 1; }
+        text += bytes;
+        total -= bytes;
+    }
+    argv[count] = NULL;
+    *argc = count;
+    return argv;
 }

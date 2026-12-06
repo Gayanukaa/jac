@@ -117,6 +117,24 @@ run ./hello.exe
 expect "hello from jac on windows" "$out"
 expect "sum = 10" "$out"
 
+cat > argv.jac <<'EOF'
+import sys;
+
+with entry {
+    print("argv", "|".join(sys.argv[1:]));
+}
+EOF
+
+# The CRT's narrow argv uses the ANSI code page; jac must see UTF-8.
+echo "== non-ASCII arguments"
+run "$BIN" -c "import sys; print('launcher', '|'.join(sys.argv[1:]))" "²" "日本"
+expect "launcher ²|日本" "$out"
+run "$BIN" build argv.jac --native -o argv.exe
+run ./argv.exe "²" "日本"
+expect "argv ²|日本" "$out"
+run "$BIN" run argv.jac "²" "日本"
+expect "argv ²|日本" "$out"
+
 cat > ylib.jac <<'EOF'
 def:pub y1(x: i32) -> i32 {
     return x * 3;
