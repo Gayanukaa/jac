@@ -135,6 +135,27 @@ expect "argv ²|日本" "$out"
 run "$BIN" run argv.jac "²" "日本"
 expect "argv ²|日本" "$out"
 
+cat > capture.jac <<'EOF'
+import os, subprocess, sys, tempfile;
+
+with entry {
+    sink = tempfile.TemporaryFile();
+    saved = os.dup(1);
+    os.dup2(sink.fileno(), 1);
+    subprocess.call([sys.executable, "-c", "print(42)"]);
+    os.dup2(saved, 1);
+    sink.seek(0);
+    print("captured", sink.read().decode().strip());
+    subprocess.call([sys.executable, "-c", "print(43)"]);
+}
+EOF
+
+# Test runners dup2 over fd 1; children must inherit the new handle.
+echo "== child output under an fd 1 capture"
+run "$BIN" run capture.jac
+expect "captured 42" "$out"
+expect "43" "$out"
+
 cat > ylib.jac <<'EOF'
 def:pub y1(x: i32) -> i32 {
     return x * 3;

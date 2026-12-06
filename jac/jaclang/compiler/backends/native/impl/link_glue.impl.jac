@@ -195,6 +195,7 @@ impl entry_pe_ir -> str {
         "; --- PE entry point ---\n"
         + argv_globals_ir()
         + "declare void @exit(i32)\n\n"
+        + "declare void @_set_app_type(i32)\n\n"
         + "@_fltused = weak global i32 0\n\n"
         + "declare i32 @_initialize_narrow_environment()\n\n"
         + "define i32 @main(i32 %argc, ptr %argv) {\n"
@@ -207,6 +208,7 @@ impl entry_pe_ir -> str {
         + "define void @_jac_win_start() {\n"
         + "entry:\n"
         + "    %argc.addr = alloca i32\n"
+        + "    call void @_set_app_type(i32 1)\n"
         + "    call void @__jac_win_floor_init()\n"
         + "    %env = call i32 @_initialize_narrow_environment()\n"
         + "    %av = call ptr @__jac_win_utf8_argv(ptr %argc.addr)\n"
