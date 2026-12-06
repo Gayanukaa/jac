@@ -16,6 +16,7 @@ glob WIN_FLOOR_KERNEL32: list[str] = [
          "GetProcessTimes",
          "GetThreadTimes",
          "Sleep",
+         "SwitchToThread",
          "CreateWaitableTimerExW",
          "SetWaitableTimer",
          "WaitForSingleObject",
@@ -2038,6 +2039,13 @@ define dso_local noundef i32 @sleep(i32 noundef %0) local_unnamed_addr #0 {
   tail call fastcc void @sleep_ns(i64 noundef %3) #12
   ret i32 0
 }
+
+define dso_local noundef i32 @sched_yield() local_unnamed_addr #0 {
+  %1 = tail call i32 @SwitchToThread() #10
+  ret i32 0
+}
+
+declare dso_local i32 @SwitchToThread() local_unnamed_addr #1
 
 define dso_local noundef ptr @gmtime_r(ptr noundef %0, ptr noundef %1) local_unnamed_addr #0 {
   %3 = tail call i32 @_gmtime64_s(ptr noundef %1, ptr noundef %0) #10

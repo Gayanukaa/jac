@@ -97,6 +97,7 @@ HANDLE GetCurrentThread(void);
 int GetProcessTimes(HANDLE process, u64 *created, u64 *exited, u64 *kernel, u64 *user);
 int GetThreadTimes(HANDLE thread, u64 *created, u64 *exited, u64 *kernel, u64 *user);
 void Sleep(u32 milliseconds);
+int SwitchToThread(void);
 HANDLE CreateWaitableTimerExW(void *security, const wchar *name, u32 flags, u32 access);
 int SetWaitableTimer(HANDLE timer, const i64 *due, i32 period, void *routine, void *argument, int resume);
 u32 WaitForSingleObject(HANDLE handle, u32 milliseconds);
@@ -797,6 +798,8 @@ int clock_nanosleep(int clock, int flags, const struct linux_timespec *span, str
 int usleep(u32 microseconds) { sleep_ns((i64)microseconds * 1000); return 0; }
 
 u32 sleep(u32 seconds) { sleep_ns((i64)seconds * 1000000000); return 0; }
+
+int sched_yield(void) { SwitchToThread(); return 0; }
 
 /* struct tm as Linux lays it out: the UCRT's nine ints, then the offset from
    UTC and the zone name. */

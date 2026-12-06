@@ -130,7 +130,7 @@ with entry {
     out.extend(
         ["     ],", '     WIN_FLOOR_IR: str = r"""', ir.rstrip("\n"), '""";', ""]
     );
-    OUTPUT.write_text("\n".join(out), encoding="utf-8");
+    OUTPUT.write_text("\n".join(out), encoding="utf-8", newline="\n");
     print(
         f"wrote {OUTPUT.relative_to(ROOT)}: {len(ir.splitlines())} lines of IR, "
         f"{len(imports)} kernel32 imports"
