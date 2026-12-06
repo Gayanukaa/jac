@@ -1,4 +1,5 @@
 import os;
+import sys;
 
 import from pathlib { Path }
 
@@ -271,6 +272,11 @@ impl _build_app(
                 if place or not plan_out
                 else plan_out
         );
+        target = str(cfg.native.target or "") if cfg else "";
+        windows = ("windows" in target) if target else sys.platform == "win32";
+        if windows and not os.path.splitext(out)[1] {
+            out += ".dll" if plan_flags.get("lib", False) else ".exe";
+        }
         out_dir = os.path.dirname(out);
         if out_dir {
             os.makedirs(out_dir, exist_ok=True);

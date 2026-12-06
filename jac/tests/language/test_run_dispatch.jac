@@ -920,3 +920,43 @@ test "python backend restores compiler context when compilation fails" {
     assert get_effective_default_codespace_override() == previous;
     _cleanup();
 }
+
+test "a native app build for Windows names its output .exe or .dll" {
+    import types;
+    import from unittest.mock { patch }
+    import from jaclang.cli.commands.build { _build_app }
+    built: list[str] = [];
+    def fake_native_build(filename: str, output: str, lib: bool = False) -> int {
+        built.append(os.path.basename(output));
+        return 0;
+    }
+    cases = [
+        ("native-binary", "", "win32", "main.exe"),
+        ("native-lib", "", "win32", "main.dll"),
+        ("native-binary", "", "linux", "main"),
+        ("native-lib", "windows-x86_64", "linux", "main.dll"),
+        ("native-binary", "x86_64-unknown-linux-gnu", "win32", "main")
+    ];
+    for (kind, target, host, want) in cases {
+        native = f"[native]\ntarget = \"{target}\"\n" if target else "";
+        d = _mk_project(
+            f"kind = \"{kind}\"\nentry-point = \"main\"\n{native}", "main.jac"
+        );
+        cfg = JacConfig.discover(start_path=Path(d));
+        assert cfg is not None , "expected a discovered config";
+        host_sys = types.ModuleType("sys");
+        host_sys.__dict__.update(sys.__dict__);
+        host_sys.platform = host;
+        with patch("jaclang.cli.commands.build.sys", host_sys), patch(
+            "jaclang.cli.commands.native_build.native_build",
+            side_effect=fake_native_build
+        ) {
+            rc = _build_app(
+                cfg, d, cfg.resolve_app(""), "jab", "dist", None, False, "", False
+            );
+        }
+        assert rc == 0 , (kind, target, host);
+        assert built[-1] == want , (kind, target, host, built);
+    }
+    _cleanup();
+}
