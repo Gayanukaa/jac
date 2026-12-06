@@ -46,6 +46,9 @@ impl platform_slug -> (str | None) {
     system = {'Linux': 'linux', 'Darwin': 'darwin', 'Windows': 'windows'}.get(
         platform.system()
     );
+    if system == 'windows' and arch == 'arm64v8' {
+        return None;
+    }
     return f"{system}-{arch}" if arch and system else None;
 }
 

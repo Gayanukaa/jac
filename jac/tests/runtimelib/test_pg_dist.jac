@@ -176,6 +176,24 @@ test "the platform slug and server name cover Windows" {
 }
 
 
+test "Windows ARM64 has no published postgres and says so without the network" {
+    import from jaclang.data.pg_dist { download_dist, platform_slug }
+    with patch("jaclang.data.pg_dist.platform.system", return_value="Windows"), patch(
+        "jaclang.data.pg_dist.platform.machine", return_value="ARM64"
+    ), patch("jaclang.data.pg_dist.urllib.request.urlopen") as urlopen {
+        assert platform_slug() is None;
+        failed = "";
+        try {
+            download_dist();
+        } except ArtifactUnavailable as e {
+            failed = str(e);
+        }
+        assert "no embedded postgres is published for Windows ARM64" in failed , failed;
+        assert urlopen.call_count == 0;
+    }
+}
+
+
 test "a channel read retries a network failure, then gives up with the last error" {
     import from unittest.mock { MagicMock }
     import from jaclang.data.pg_dist { _read_url }
