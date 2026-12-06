@@ -608,7 +608,8 @@ jobs:
 
   # scripts/test_install_ps1.ps1 serves the artifact from a 127.0.0.1 mirror.
   win-install-ps1:
-    if: github.repository_owner == 'Gayanukaa'
+    # Each leg needs only its own arch's artifact.
+    if: ${{ !cancelled() && github.repository_owner == 'Gayanukaa' }}
     needs: win-jac
     runs-on: ${{ matrix.leg.runner }}
     timeout-minutes: 30
@@ -658,7 +659,8 @@ jobs:
 
   # Each lane against the built jac.exe, the checkout in dev mode as in ci.yml.
   win-tests:
-    if: github.repository_owner == 'Gayanukaa'
+    # Uses only the x64 artifacts, so a failed arm64 leg must not skip it.
+    if: ${{ !cancelled() && github.repository_owner == 'Gayanukaa' && needs.win-lanes.result == 'success' }}
     needs: [win-lanes, win-jac]
     name: win-tests (${{ matrix.name }})
     runs-on: windows-latest
