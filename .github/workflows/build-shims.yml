@@ -6,7 +6,7 @@ name: Build LLVMPY shim assets
 #
 #   libjacllvm-<platform>-<hashFiles(jac/native/**, jac/build.zig,
 #                                    jac/build.zig.zon,
-#                                    jac/bootstrap/pins.json)>.<so|dylib>
+#                                    jac/bootstrap/pins.json)>.<so|dylib|dll>
 #
 # build-binaries.yml's release channel fetches the matching asset instead of
 # range-fetching the ~0.5 GB LLVM slice and re-linking the shim cold on every
@@ -58,10 +58,25 @@ jobs:
           - os: macos-15-intel
             platform: macos-x86_64
             zig_target: x86_64-macos.12.0
+          - os: windows-2025
+            platform: windows-x86_64
+          - os: windows-11-arm
+            platform: windows-aarch64
     runs-on: ${{ matrix.os }}
+    # Emulated arm64 zig builds have hung for hours; win-port caps them at 75.
+    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && 75 || 360 }}
+    # Git Bash on Windows; elsewhere the runner's own default, bash -e {0}.
+    defaults:
+      run:
+        shell: ${{ startsWith(matrix.os, 'windows') && 'bash' || 'bash -e {0}' }}
     env:
       DTARGET: ${{ matrix.zig_target && format('-Dtarget={0}', matrix.zig_target) || '' }}
     steps:
+      # SHIM_KEY must hash the LF bytes git stores, as build-binaries does.
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       # SHA-pinned: this job holds contents:write and publishes artifacts that
       # release builds bundle into user-downloaded binaries.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -77,6 +92,7 @@ jobs:
           set -euo pipefail
           EXT=so
           [ "$RUNNER_OS" = "macOS" ] && EXT=dylib
+          [ "$RUNNER_OS" = "Windows" ] && EXT=dll
           ASSET="libjacllvm-${{ matrix.platform }}-${SHIM_KEY}.${EXT}"
           echo "name=$ASSET" >> "$GITHUB_OUTPUT"
           if gh release view deps --repo "$GITHUB_REPOSITORY" --json assets \
@@ -109,12 +125,23 @@ jobs:
             zig-pkgs-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Set up Zig 0.16.0
-        if: steps.asset.outputs.exists != 'true'
+        if: steps.asset.outputs.exists != 'true' && (runner.os != 'Windows' || runner.arch != 'ARM64')
         # SHA-pinned: same shipping-artifacts rationale as the checkout.
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.16.0
           use-cache: false
+
+      # setup-zig would fetch aarch64 Zig, which crashes here (ziglang/zig#31865).
+      - name: Set up x86_64 Zig 0.16.0 (runs emulated)
+        if: steps.asset.outputs.exists != 'true' && runner.os == 'Windows' && runner.arch == 'ARM64'
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/zig.zip"
+          curl -fsSL -o "$ZIP" https://ziglang.org/download/0.16.0/zig-x86_64-windows-0.16.0.zip
+          echo "68659eb5f1e4eb1437a722f1dd889c5a322c9954607f5edcf337bc3684a75a7e  $ZIP" | sha256sum -c -
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w "$ZIP")" -C "$(cygpath -w "$RUNNER_TEMP")"
+          cygpath -w "$RUNNER_TEMP/zig-x86_64-windows-0.16.0" >> "$GITHUB_PATH"
 
       - name: Fetch LLVM
         if: steps.asset.outputs.exists != 'true' && steps.llvm-cache.outputs.cache-hit != 'true'
@@ -182,8 +209,14 @@ jobs:
           set -euo pipefail
           ASSET="${{ steps.asset.outputs.name }}"
           mkdir -p dist
-          cp "jac/jaclang/compiler/backends/native/llvm/libjacllvm.${ASSET##*.}" "dist/$ASSET"
-          ( cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # Git Bash has sha256sum, not shasum; it marks binary mode " *".
+            cp jac/jaclang/compiler/backends/native/llvm/jacllvm.dll "dist/$ASSET"
+            ( cd dist && sha256sum "$ASSET" | sed "s/ [*]/  /" > "$ASSET.sha256" )
+          else
+            cp "jac/jaclang/compiler/backends/native/llvm/libjacllvm.${ASSET##*.}" "dist/$ASSET"
+            ( cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256" )
+          fi
           gh release create deps --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "Prebuilt build dependencies (rolling)" \
             --notes "Content-addressed prebuilt build artifacts (LLVMPY shims). Consumed by build-binaries.yml; not for direct download." \
