@@ -140,6 +140,29 @@ expect "y1 42" "$out"
 run "$BIN" run --backend native yuser.jac
 expect "y1 42" "$out"
 
+cat > busy.jac <<'EOF'
+import from "kernel32.dll" {
+    def Sleep(ms: u32) -> None;
+}
+with entry {
+    Sleep(u32(120000));
+}
+EOF
+printf 'with entry {\n    print("rebuilt");\n}\n' > rebuilt.jac
+
+# Windows refuses to overwrite a running exe, so the link moves it aside.
+echo "== rebuild over a running exe"
+run "$BIN" build --native busy.jac -o busy.exe
+./busy.exe &
+busy=$!
+sleep 3
+run "$BIN" build --native rebuilt.jac -o busy.exe
+run ./busy.exe
+expect "rebuilt" "$out"
+[ -f .busy.exe.old.0 ] || { echo "::error::busy.exe was not moved aside"; exit 1; }
+kill "$busy" 2>/dev/null || true
+wait "$busy" 2>/dev/null || true
+
 # Probes every artifact, so it reaches the toolchain host mapping.
 echo "== native status"
 run "$BIN" native status

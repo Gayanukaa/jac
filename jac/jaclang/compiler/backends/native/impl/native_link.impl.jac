@@ -211,7 +211,11 @@ impl link_native(job: NativeLinkJob) -> list[str] {
             raise NativeLinkError(f"no native linker for the {job.platform} format");
         }
         os.chmod(staged, 0o755);
-        os.replace(staged, final);
+        if sys.platform == "win32" {
+            _win_replace_output(staged, final);
+        } else {
+            os.replace(staged, final);
+        }
     } finally {
         job.output_path = final;
         shutil.rmtree(work, ignore_errors=True);
@@ -220,6 +224,28 @@ impl link_native(job: NativeLinkJob) -> list[str] {
         }
     }
     return warnings;
+}
+
+impl _win_replace_output(staged: str, final: str) {
+    directory = os.path.dirname(os.path.abspath(final));
+    prefix = f".{os.path.basename(final)}.old.";
+    for name in os.listdir(directory) {
+        if name.startswith(prefix) and name[len(prefix):].isdigit() {
+            try {
+                os.unlink(os.path.join(directory, name));
+            } except OSError {}
+        }
+    }
+    try {
+        os.replace(staged, final);
+    } except PermissionError {
+        n = 0;
+        while os.path.exists(os.path.join(directory, f"{prefix}{n}")) {
+            n += 1;
+        }
+        os.replace(final, os.path.join(directory, f"{prefix}{n}"));
+        os.replace(staged, final);
+    }
 }
 
 impl _elf_interpreter(triple: str) -> str {

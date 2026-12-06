@@ -2,6 +2,7 @@ import hashlib;
 import os;
 import re;
 import shutil;
+import sys;
 import tempfile;
 
 glob ELF_INTERPRETERS: dict[str, list[str]] = {
@@ -124,6 +125,8 @@ def _write_objects(work: str, objects: list[bytes], suffix: str) -> list[str];
 def _undefined_symbols(objects: list[bytes]) -> list[str];
 
 def link_native(job: NativeLinkJob) -> list[str];
+
+def _win_replace_output(staged: str, final: str);
 
 def _elf_interpreter(triple: str) -> str;
 
