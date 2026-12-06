@@ -590,6 +590,8 @@ jobs:
 
       # --version; run (multi-arg print, raise/catch); build --native; check.
       - name: Smoke-test jac.exe
+        # Green runs take about a minute; fail here, not at the job timeout.
+        timeout-minutes: 20
         run: bash .github/ci/win_smoke.sh jac/zig-out/bin/jac.exe
 
   # scripts/test_install_ps1.ps1 serves the artifact from a 127.0.0.1 mirror.

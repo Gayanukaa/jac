@@ -145,7 +145,7 @@ import from "kernel32.dll" {
     def Sleep(ms: u32) -> None;
 }
 with entry {
-    Sleep(u32(120000));
+    Sleep(u32(60000));
 }
 EOF
 printf 'with entry {\n    print("rebuilt");\n}\n' > rebuilt.jac
@@ -153,14 +153,14 @@ printf 'with entry {\n    print("rebuilt");\n}\n' > rebuilt.jac
 # Windows refuses to overwrite a running exe, so the link moves it aside.
 echo "== rebuild over a running exe"
 run "$BIN" build --native busy.jac -o busy.exe
-./busy.exe &
+./busy.exe >/dev/null 2>&1 &
 busy=$!
 sleep 3
 run "$BIN" build --native rebuilt.jac -o busy.exe
 run ./busy.exe
 expect "rebuilt" "$out"
 [ -f .busy.exe.old.0 ] || { echo "::error::busy.exe was not moved aside"; exit 1; }
-kill "$busy" 2>/dev/null || true
+taskkill //F //IM busy.exe >/dev/null 2>&1 || true
 wait "$busy" 2>/dev/null || true
 
 # cmd and PowerShell launch a built app only if its name ends in .exe.
