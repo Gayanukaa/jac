@@ -100,8 +100,8 @@ EOF
 echo "== variadic C call, python backend"
 run "$BIN" run --backend python varargs.jac
 expect "varargs 2.50|7|-1.5|jac" "$out"
-echo "== variadic C call, JIT"
-run "$BIN" run varargs.jac
+echo "== variadic C call, native backend"
+run "$BIN" run --backend native varargs.jac
 expect "varargs 2.50|7|-1.5|jac" "$out"
 
 cat > hello.jac <<'EOF'
