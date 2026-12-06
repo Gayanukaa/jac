@@ -588,6 +588,18 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # win-tests runs the checkout in dev mode, which loads this in-tree shim.
+      - name: Upload the in-tree jacllvm shim
+        if: matrix.osarch == 'windows-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-port-dev-shim
+          path: |
+            jac/jaclang/compiler/backends/native/llvm/jacllvm.dll
+            jac/jaclang/compiler/backends/native/llvm/jacllvm.dll.artifact.json
+          retention-days: 7
+          if-no-files-found: error
+
       # --version; run (multi-arg print, raise/catch); build --native; check.
       - name: Smoke-test jac.exe
         # Green runs take about a minute; fail here, not at the job timeout.
@@ -629,3 +641,121 @@ jobs:
           $shellExe = (Get-Process -Id $PID).Path
           & $shellExe -NoProfile -ExecutionPolicy Bypass -File scripts\test_install_ps1.ps1 -Binary $bin -Shells '${{ matrix.shell }}'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  # The full suite as ci.yml's lanes split it (scripts/ci_plan.sh).
+  win-lanes:
+    if: github.repository_owner == 'Gayanukaa'
+    runs-on: ubuntu-24.04
+    outputs:
+      lanes: ${{ steps.plan.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: plan
+        run: |
+          set -euo pipefail
+          lanes=$(bash scripts/ci_plan.sh plan .github/ci/lanes.json)
+          echo "lanes=$lanes" >> "$GITHUB_OUTPUT"
+
+  # Each lane against the built jac.exe, the checkout in dev mode as in ci.yml.
+  win-tests:
+    if: github.repository_owner == 'Gayanukaa'
+    needs: [win-lanes, win-jac]
+    name: win-tests (${{ matrix.name }})
+    runs-on: windows-latest
+    timeout-minutes: 120
+    # Reports without gating until win_test_skips.txt settles.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.win-lanes.outputs.lanes) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          submodules: ${{ matrix.submodules }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-port-jac-exe
+          path: ${{ runner.temp }}/jacbin
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-port-dev-shim
+          path: jac/jaclang/compiler/backends/native/llvm
+
+      - uses: actions/setup-node@v4
+        if: matrix.node
+        with:
+          node-version: "20"
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.bun
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+
+      # Bun and the wasm libc resolve from jac.exe's payload, the rest in-tree.
+      - name: Materialize typeshed and the musl runtimes
+        working-directory: jac
+        env:
+          NATIVE: ${{ matrix.zig }}
+        run: |
+          set -euo pipefail
+          zig build fetch-typeshed --summary all
+          if [ "$NATIVE" = "true" ]; then
+            zig build vendor-musl-linux-x86_64 vendor-musl-linux-aarch64 --summary all
+          fi
+
+      # One cache home for the job, as jac-kit pins it for reroute lanes.
+      - name: Pin the runtime cache
+        run: echo "XDG_CACHE_HOME=$(cygpath -w "$RUNNER_TEMP/.cache")" >> "$GITHUB_ENV"
+
+      # Compiles the compiler and the stub catalog once, not once per file.
+      - name: Put jac on PATH and warm the dev compiler
+        working-directory: jac
+        run: |
+          set -euo pipefail
+          cygpath -w "$RUNNER_TEMP/jacbin" >> "$GITHUB_PATH"
+          PATH="$(cygpath -u "$RUNNER_TEMP/jacbin"):$PATH"
+          jac --version
+          jac native build stubcat
+          jac native status
+
+      - name: Install the lane's packages
+        if: matrix.deps != ''
+        continue-on-error: true
+        env:
+          DEPS: ${{ matrix.deps }}
+        run: |
+          mapfile -t specs <<<"$DEPS"
+          jac install "${specs[@]}" --global
+
+      - name: Run ${{ matrix.count }} test files
+        working-directory: jac
+        env:
+          FILES: ${{ matrix.files }}
+          FILTER: ${{ matrix.filter }}
+          ISOLATE_HOME: ${{ matrix.home }}
+          JAC_IFACE_VERIFY: ${{ matrix.iface_verify }}
+          JAC_TEST_ARTIFACTS: ${{ runner.temp }}/native-test-artifacts
+          JAC_TEST_STRICT: "1"
+          WIN_TEST_LOGS: ${{ runner.temp }}/win-test-logs
+        run: |
+          if [ "$ISOLATE_HOME" = "true" ]; then HOME="$(mktemp -d)"; export HOME; fi
+          bash ../.github/ci/win_test_lane.sh "${{ matrix.name }}" "${{ matrix.jobs }}"
+
+      - name: Upload the lane's logs and failed native executables
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-test-logs-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/win-test-logs
+            ${{ runner.temp }}/native-test-artifacts
+          retention-days: 7
+          if-no-files-found: ignore

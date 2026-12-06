@@ -1,0 +1,2 @@
+# <test file, from jac/> <one word of the test's name, or * for the file> <why>
+tests/language/test_browse.jac --disable-gpu expects POSIX path text; str(Path("/tmp/profile-x")) is \tmp\profile-x on Windows
