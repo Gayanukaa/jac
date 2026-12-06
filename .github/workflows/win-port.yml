@@ -566,7 +566,10 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONFAULTHANDLER: "1"
         run: |
+          # Names the stuck process if an emulated zig build stalls again.
+          bash ../.github/ci/win_stall_watch.sh 45 &
           zig build --summary all
+          kill $! 2>/dev/null || true
           ls -l zig-out/bin/jac.exe
 
       - name: Save the Windows Python tree and LLVM slice
