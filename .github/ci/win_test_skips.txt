@@ -42,6 +42,10 @@ tests/compiler/backends/native/test_native_loop_local_release.jac * imports the 
 tests/compiler/backends/native/test_native_tail_calls.jac * imports the POSIX-only resource module at module level
 tests/compiler/test_selfhost_rebuild.jac cold its child script imports the POSIX-only resource module
 tests/compiler/backends/native/test_native_gc.jac * every test measures RSS with /usr/bin/time
+tests/compiler/backends/native/test_native_struct_unpack_temp.jac * every test measures RSS with /usr/bin/time
+tests/compiler/backends/native/test_native_tuple_temp_release.jac * every test measures RSS with /usr/bin/time
+tests/compiler/backends/native/test_native_fstring_piece_release.jac slice measures RSS with /usr/bin/time
+tests/compiler/backends/native/test_native_fstring_piece_release.jac call measures RSS with /usr/bin/time
 tests/compiler/backends/native/test_native_entry_globals.jac augmented calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
 tests/compiler/backends/native/test_native_obj_str.jac stdout calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
 tests/compiler/backends/native/test_native_repr.jac stdout calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
