@@ -376,6 +376,10 @@ impl _stage_root_pid(name: str) -> int {
 }
 
 impl _pid_alive(pid: int) -> bool {
+    if os.name == "nt" {
+        import from jaclang.data.dbcatalog { process_alive }
+        return process_alive("", pid);
+    }
     try {
         os.kill(pid, 0);
         return True;
