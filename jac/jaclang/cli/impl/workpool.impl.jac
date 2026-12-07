@@ -485,6 +485,17 @@ impl pool_available -> bool {
 
 impl worker_rss_mb -> int {
     if os.name == "nt" {
+        import _winapi;
+        import ctypes;
+        counters = (ctypes.c_size_t * 9)();
+        counters[0] = ctypes.sizeof(counters);
+        if getattr(ctypes.windll.kernel32, "K32GetProcessMemoryInfo")(
+            ctypes.c_void_p(_winapi.GetCurrentProcess()),
+            counters,
+            ctypes.c_ulong(ctypes.sizeof(counters))
+        ) {
+            return int(counters[2]) // (1024 * 1024);
+        }
         return 0;
     }
     import resource;
