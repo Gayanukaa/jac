@@ -1625,6 +1625,11 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
             }
             lib_path = win_import_dll(symbol, lib_path);
             c_name = win_import_name(symbol, lib_path);
+            if declared
+                and os.path.isabs(declared)
+                and os.path.basename(declared).lower() == lib_path.lower() {
+                lib_path = declared;
+            }
         }
         if lib_path is None or lib_path in ("libc.so", "libc.dylib", "c.dll") {
             continue;

@@ -99,10 +99,10 @@ class _FakeDll {
     }
 }
 
-test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
+def _plan_for(code: str) -> any {
     src = os.path.join(tempfile.mkdtemp(prefix="jac-winjit-"), "main.jac");
     with open(src, "w") as f {
-        f.write('with entry { print("a", 1); }\n');
+        f.write(code);
     }
     opts = CompileOptions(
         aot_mode=True, default_codespace='native', skip_native_engine=True
@@ -111,7 +111,18 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
     prog.options = opts;
     prog.compile(file_path=src, options=opts);
     assert not prog.errors_had , [str(e) for e in prog.errors_had];
-    plan = build_link_plan(prog, [src], opts);
+    return build_link_plan(prog, [src], opts);
+}
+
+def _win32_sys -> any {
+    win_sys = types.ModuleType("sys");
+    win_sys.__dict__.update(sys.__dict__);
+    win_sys.platform = "win32";
+    return win_sys;
+}
+
+test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
+    plan = _plan_for('with entry { print("a", 1); }\n');
 
     mapped: dict[str, str] = {};
     def record_name(name: str, dll: str) -> str {
@@ -122,11 +133,8 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
     def fake_load(lib_path: str) -> any {
         return _FakeDll(lib_path, seen);
     }
-    win_sys = types.ModuleType("sys");
-    win_sys.__dict__.update(sys.__dict__);
-    win_sys.platform = "win32";
     mod = "jaclang.compiler.backends.native";
-    with patch(f"{mod}.link_plan.sys", win_sys), patch(
+    with patch(f"{mod}.link_plan.sys", _win32_sys()), patch(
         f"{mod}.link_plan.load_jit_library", side_effect=fake_load
     ), patch(f"{mod}.win_floor.win_import_name", side_effect=record_name) {
         engine = jit_engine(plan);
@@ -139,6 +147,25 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
         assert name in mapped.values() , (name, mapped);
     }
     assert ("ucrtbase.dll", "malloc") in seen , seen;
+}
+
+test "a win32 jit loads a c library from its declared absolute path" {
+    dll = os.path.join(tempfile.mkdtemp(prefix="jac-winjit-"), "libadd3.dll");
+    dll = dll.replace("\\", "/");
+    decl = f'import from "{dll}" {{\n    def add3(x: i64) -> i64;\n}}\n';
+    plan = _plan_for(decl + 'with entry { print(add3(i64(4))); }\n');
+    loaded: list[str] = [];
+    def fake_load(lib_path: str) -> any {
+        loaded.append(lib_path);
+        return types.SimpleNamespace(add3=_host_crt().labs);
+    }
+    mod = "jaclang.compiler.backends.native";
+    with patch(f"{mod}.link_plan.sys", _win32_sys()), patch(
+        f"{mod}.link_plan.load_jit_library", side_effect=fake_load
+    ) {
+        jit_engine(plan);
+    }
+    assert dll in loaded , loaded;
 }
 
 test "a win32 jit links the zlib and bz2 floors in place of missing dlls" {
