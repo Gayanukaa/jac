@@ -111,3 +111,39 @@ jaclang/scale/tests/deploy/test_client_build_stage.jac nowhere runs a #!/bin/sh 
 jaclang/scale/tests/deploy/test_client_build_stage.jac called runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
 jaclang/scale/tests/deploy/test_client_build_stage.jac warning runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
 jaclang/scale/tests/deploy/test_client_build_stage.jac hints runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+tests/compiler/test_client_codegen.jac component-only compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_client_codegen.jac component-prop compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_client_codegen.jac effects compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_client_codegen.jac generators compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_client_codegen.jac jsx-attribute compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_client_codegen.jac operator compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_client_codegen.jac pascalcase compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_new_builtin.jac multiple compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_new_builtin.jac reflect.construct compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_new_builtin.jac runtime.builtin compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_typed_interop.jac endpoint compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/compiler/test_typed_interop.jac inline compile_inline unlinks its NamedTemporaryFile while the file is still open, which Windows refuses (WinError 32)
+tests/release/test_release_publish_guard.jac * runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+tests/release/test_release_tag_guard.jac * runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+tests/release/test_install_platform_gate.jac * runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+tests/release/test_binary_matrix.jac * runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/deploy/test_keda_observer_cycle.jac * runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/microservices/test_binary_injector.jac matches runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/microservices/test_binary_injector.jac differs runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/microservices/test_binary_injector.jac host_seal_platform asserts this host can seal a deploy; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/data/test_firebase_env.jac firebase-aliased Path.home() needs USERPROFILE on Windows, and the test clears os.environ
+jaclang/scale/tests/data/test_firebase_env.jac get_default Path.home() needs USERPROFILE on Windows, and the test clears os.environ
+jaclang/scale/tests/data/test_firebase_env.jac overrides Path.home() needs USERPROFILE on Windows, and the test clears os.environ
+jaclang/scale/tests/data/test_firebase_env.jac public_read Path.home() needs USERPROFILE on Windows, and the test clears os.environ
+jaclang/scale/tests/deploy/test_deploy_banner.jac applied the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_deploy_banner.jac configured the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_deploy_banner.jac deploys the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_deploy_banner.jac gateway the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_dry_run_purity.jac certificates the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_dry_run_purity.jac global the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_dry_run_purity.jac reads the realizer takes os.path.relpath(code_folder) from the cwd; the checkout (D:) and %TEMP% (C:) are on different drives
+jaclang/scale/tests/deploy/test_dry_run_purity.jac deployments ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
+jaclang/scale/tests/deploy/test_dry_run_purity.jac match ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
+jaclang/scale/tests/deploy/test_dry_run_purity.jac mismatched ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
+jaclang/scale/tests/deploy/test_dry_run_purity.jac publishing ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
+jaclang/scale/tests/deploy/test_dry_run_purity.jac record ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
