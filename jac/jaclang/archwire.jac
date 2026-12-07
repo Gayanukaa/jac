@@ -460,6 +460,9 @@ graph import {
         _find_cef_dir,
         _find_webview_dir
     }
+    client.targets.node_tooling_common ++> cli.commands.execution._find_node_tool {
+        resolve_node_tool_entry
+    }
     client.targets.react_native.html_tag_map --> compiler.passes.jsx_intrinsic_guard_pass._suggestion_for {
         rn_tag_suggestions
     }
@@ -4401,9 +4404,10 @@ graph import client {
     source_mapping --> jac_client_compiler.JacClientCompiler._write_js {
         generate_source_map_json
     }
-    targets.node_tooling_common ++> vite_bundler._build_vite_command {
-        resolve_node_tool_entry
-    }
+    targets.node_tooling_common ++> [
+        vite_bundler.ViteBundler.install_packages { resolve_node_tool_entry },
+        vite_bundler._build_vite_command { resolve_node_tool_entry },
+    ]
     targets.react_native.dev --> cli.run_client_start {
         JAC_RN_DEV_HOST_ENV,
         JAC_RN_TUNNEL_ENV

@@ -204,8 +204,8 @@ impl ViteBundler.install_packages(
 
     if not force {
         if clean_stale {
-            vite_bin = node_modules / '.bin' / 'vite';
-            if node_modules.exists() and not vite_bin.exists() {
+            if node_modules.exists()
+                and resolve_node_tool_entry(build_dir, 'vite') is None {
                 shutil.rmtree(node_modules);
             }
         }

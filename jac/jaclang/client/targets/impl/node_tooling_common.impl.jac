@@ -1,9 +1,18 @@
 impl resolve_node_tool_entry(project_dir: Path, tool: str) -> (Path | None) {
     shim = project_dir / "node_modules" / ".bin" / tool;
     if not shim.exists() {
-        return None;
+        return _bunx_target(shim.with_name(tool + ".bunx"));
     }
     return shim.resolve();
+}
+
+impl _bunx_target(bunx: Path) -> (Path | None) {
+    if not bunx.is_file() {
+        return None;
+    }
+    rel = bunx.read_bytes().decode("utf-16-le", errors="replace").split('"')[0];
+    target = bunx.parent.parent / rel;
+    return target.resolve() if target.is_file() else None;
 }
 
 impl resolve_node_tool(project_dir: Path, tool: str) -> list[str] {

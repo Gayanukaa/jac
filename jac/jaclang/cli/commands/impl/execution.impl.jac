@@ -2082,7 +2082,7 @@ impl _node_tools_in(bin_dir: Path | None) -> list[str] {
             continue;
         }
         base = `entry.name;
-        for suffix in [".cmd", ".ps1", ".exe", ".bat"] {
+        for suffix in [".cmd", ".ps1", ".exe", ".bat", ".bunx"] {
             if base.endswith(suffix) {
                 base = base[:-len(suffix)];
                 break;
@@ -2098,6 +2098,12 @@ impl _node_tools_in(bin_dir: Path | None) -> list[str] {
 impl _find_node_tool(bin_dir: Path | None, name: str) -> Path | None {
     if bin_dir is None or not bin_dir.exists() {
         return None;
+    }
+    if not (bin_dir / name).exists() {
+        target = resolve_node_tool_entry(bin_dir.parent.parent, name);
+        if target is not None {
+            return target;
+        }
     }
     for candidate in [
         name,

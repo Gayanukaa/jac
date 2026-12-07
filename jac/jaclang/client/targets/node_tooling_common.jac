@@ -5,6 +5,8 @@ import from pathlib { Path }
 
 def resolve_node_tool_entry(project_dir: Path, tool: str) -> (Path | None);
 
+def _bunx_target(bunx: Path) -> (Path | None);
+
 def resolve_node_tool(project_dir: Path, tool: str) -> list[str];
 
 def run_manifest_install(project_dir: Path);
