@@ -85,7 +85,7 @@ impl load_template_from_directory(
         for pattern in file_patterns {
             for file_path in template_dir.`glob(pattern) {
                 if file_path.is_file() and file_path.name != "jac.toml" {
-                    relative_path = str(file_path.relative_to(template_dir));
+                    relative_path = file_path.relative_to(template_dir).as_posix();
                     files[relative_path] = _read_file_content(file_path);
                 }
             }
@@ -93,7 +93,7 @@ impl load_template_from_directory(
     } else {
         for file_path in template_dir.rglob("*") {
             if file_path.is_file() {
-                relative_path = str(file_path.relative_to(template_dir));
+                relative_path = file_path.relative_to(template_dir).as_posix();
 
                 if relative_path != "jac.toml"
                     and not relative_path.startswith(".")
