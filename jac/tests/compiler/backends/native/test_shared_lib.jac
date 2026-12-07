@@ -612,6 +612,24 @@ test "PE dll has IMAGE_FILE_DLL, export directory, and a non-zero entry" {
         # Data directory 0 = export table.
         (exp_rva, exp_sz) = struct.unpack_from("<II", raw, opt + 112);
         assert exp_sz > 0 , "no export directory";
+        # A C program linked against the dll loads it by this recorded name.
+        n_sect = struct.unpack_from("<H", raw, e_lfanew + 6)[0];
+        sect = opt + struct.unpack_from("<H", raw, e_lfanew + 20)[0];
+        def file_off(rva: int) -> int {
+            for i in range(n_sect) {
+                (vsize, vaddr, _rsize, roff) = struct.unpack_from(
+                    "<IIII", raw, sect + 40 * i + 8
+                );
+                if vaddr <= rva < vaddr + vsize {
+                    return rva - vaddr + roff;
+                }
+            }
+            raise AssertionError(f"rva {hex(rva)} is in no section");
+        }
+        name_off = file_off(struct.unpack_from("<I", raw, file_off(exp_rva) + 12)[0]);
+        dll_name = raw[name_off:raw.index(b"\x00", name_off)];
+        assert dll_name == b"libshared_export.dll" , f"export name {dll_name!r}";
+        assert os.listdir(d) == ["libshared_export.dll"] , os.listdir(d);
     }
 }
 

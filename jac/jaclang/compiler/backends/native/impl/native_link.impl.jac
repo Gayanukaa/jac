@@ -578,9 +578,10 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
     crt = job.needed_libs[0] if job.needed_libs else "";
     objects = _pe_objects(job, crt);
     inputs = _write_objects(work, objects, ".obj");
+    out = os.path.join(work, job.soname) if job.shared else job.output_path;
     args = [
         "lld-link",
-        f"/out:{job.output_path}",
+        f"/out:{out}",
         f"/machine:{PE_LINK_MACHINE[arch]}",
         "/nodefaultlib",
         "/subsystem:console",
@@ -616,7 +617,11 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
         index += 1;
     }
     args += inputs + job.archives;
-    return _run_lld(args, "PE DLL" if job.shared else "PE");
+    warnings = _run_lld(args, "PE DLL" if job.shared else "PE");
+    if out != job.output_path {
+        shutil.move(out, job.output_path);
+    }
+    return warnings;
 }
 
 impl link_wasm_module(job: WasmLinkJob) {
