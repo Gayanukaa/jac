@@ -62,7 +62,7 @@ impl PgRuntime.postinit -> None {
     self._priv = None;
     self._auto_port = False;
     if not hasattr(socket, "AF_UNIX") {
-        self._auto_port = self.port == 0;
+        self._auto_port = self.port == 0 or not self.tcp;
         self.tcp = True;
     }
     if self.port == 0 {
