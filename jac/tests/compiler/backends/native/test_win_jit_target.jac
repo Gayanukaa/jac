@@ -49,6 +49,19 @@ test "the x86_64 windows and linux jits keep the jitdefault target machine" {
         == "aarch64-unknown-linux-gnu";
 }
 
+test "a wasm target machine made on a windows host emits wasm, not elf" {
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    with patch.object(os, "name", "nt") {
+        tm = llvm.Target.from_triple("wasm32-unknown-unknown").create_target_machine(
+            opt=2
+        );
+    }
+    assert tm.triple == "wasm32-unknown-unknown" , tm.triple;
+    wasm = tm.emit_object(llvm.parse_assembly("define i32 @f() {\n  ret i32 3\n}\n"));
+    assert wasm[:4] == b"\x00asm" , wasm[:4];
+}
+
 test "windows ARM64 jits through the contiguous memory manager like arm64 and aarch64" {
     for (machine, want) in [
         ("ARM64", True),

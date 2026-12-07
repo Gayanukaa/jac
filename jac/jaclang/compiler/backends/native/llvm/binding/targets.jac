@@ -250,7 +250,9 @@ class Target(ffi.ObjectRef) {
         assert (reloc in RELOC);
         assert (codemodel in CODEMODEL);
         triple = self._triple;
-        if ((os.name == 'nt') and (codemodel == 'jitdefault')) {
+        if (
+            (os.name == 'nt') and (codemodel == 'jitdefault') and ('windows' in triple)
+        ) {
             triple += '-elf';
         }
         tm = ffi.lib.LLVMPY_CreateTargetMachine(
