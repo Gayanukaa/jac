@@ -32,11 +32,16 @@ glob WIN_FLOOR_KERNEL32: list[str] = [
          "SetFileTime",
          "GetFileAttributesW",
          "CreateHardLinkW",
-         "CreateSymbolicLinkW"
+         "CreateSymbolicLinkW",
+         "DeleteFileW",
+         "RemoveDirectoryW",
+         "FindFirstFileW",
+         "FindClose"
      ],
      WIN_FLOOR_IR: str = r"""
 %struct.ucrt_stat64 = type { i32, i16, i16, i16, i16, i16, i32, i64, i64, i64, i64 }
 %struct.win_overlapped = type { i64, i64, i32, i32, ptr }
+%struct.win32_find_data = type { i32, [6 x i32], i32, i32, i32, i32, [260 x i16], [14 x i16] }
 %struct.linux_timespec = type { i64, i64 }
 %struct.linux_stat = type { i64, i64, i64, i32, i32, i32, i32, i64, i64, i64, i64, %struct.linux_timespec, %struct.linux_timespec, %struct.linux_timespec, [3 x i64] }
 %struct.linux_passwd = type { ptr, ptr, i32, i32, ptr, ptr, ptr }
@@ -1246,6 +1251,98 @@ define dso_local range(i32 -1, 1) i32 @link(ptr noundef %0, ptr noundef %1) loca
 }
 
 declare dso_local i32 @CreateHardLinkW(ptr noundef, ptr noundef, ptr noundef) local_unnamed_addr #1
+
+define dso_local range(i32 -1, 1) i32 @unlink(ptr noundef %0) local_unnamed_addr #0 {
+  %2 = alloca %struct.win32_find_data, align 4
+  %3 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %4 = icmp slt i32 %3, 1
+  br i1 %4, label %5, label %7
+
+5:                                                ; preds = %1
+  %6 = tail call ptr @_errno() #10
+  store i32 22, ptr %6, align 4
+  br label %42
+
+7:                                                ; preds = %1
+  %8 = shl nuw i32 %3, 1
+  %9 = zext i32 %8 to i64
+  %10 = tail call ptr @malloc(i64 noundef %9) #10
+  %11 = icmp eq ptr %10, null
+  br i1 %11, label %12, label %14
+
+12:                                               ; preds = %7
+  %13 = tail call ptr @_errno() #10
+  store i32 12, ptr %13, align 4
+  br label %42
+
+14:                                               ; preds = %7
+  %15 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef nonnull %10, i32 noundef %3) #10
+  %16 = tail call i32 @GetFileAttributesW(ptr noundef nonnull %10) #10
+  %17 = icmp eq i32 %16, -1
+  %18 = and i32 %16, 1040
+  %19 = icmp ne i32 %18, 1040
+  %20 = or i1 %17, %19
+  br i1 %20, label %31, label %21
+
+21:                                               ; preds = %14
+  call void @llvm.lifetime.start.p0(i64 592, ptr nonnull %2) #11
+  %22 = call ptr @FindFirstFileW(ptr noundef nonnull %10, ptr noundef nonnull %2) #10
+  %23 = icmp eq ptr %22, inttoptr (i64 -1 to ptr)
+  br i1 %23, label %30, label %24
+
+24:                                               ; preds = %21
+  %25 = getelementptr inbounds nuw i8, ptr %2, i64 36
+  %26 = load i32, ptr %25, align 4
+  %27 = call i32 @FindClose(ptr noundef %22) #10
+  call void @llvm.lifetime.end.p0(i64 592, ptr nonnull %2) #11
+  switch i32 %26, label %31 [
+    i32 -1610612724, label %28
+    i32 -1610612733, label %28
+  ]
+
+28:                                               ; preds = %24, %24
+  %29 = call i32 @RemoveDirectoryW(ptr noundef nonnull %10) #10
+  br label %33
+
+30:                                               ; preds = %21
+  call void @llvm.lifetime.end.p0(i64 592, ptr nonnull %2) #11
+  br label %31
+
+31:                                               ; preds = %24, %30, %14
+  %32 = call i32 @DeleteFileW(ptr noundef nonnull %10) #10
+  br label %33
+
+33:                                               ; preds = %31, %28
+  %34 = phi i32 [ %29, %28 ], [ %32, %31 ]
+  %35 = icmp eq i32 %34, 0
+  br i1 %35, label %36, label %40
+
+36:                                               ; preds = %33
+  %37 = call i32 @GetLastError() #10
+  %38 = call fastcc i32 @errno_of_win32(i32 noundef %37) #12
+  %39 = call ptr @_errno() #10
+  store i32 %38, ptr %39, align 4
+  br label %40
+
+40:                                               ; preds = %36, %33
+  call void @free(ptr noundef nonnull %10) #10
+  %41 = sext i1 %35 to i32
+  br label %42
+
+42:                                               ; preds = %12, %5, %40
+  %43 = phi i32 [ %41, %40 ], [ -1, %5 ], [ -1, %12 ]
+  ret i32 %43
+}
+
+declare dso_local i32 @GetFileAttributesW(ptr noundef) local_unnamed_addr #1
+
+declare dso_local ptr @FindFirstFileW(ptr noundef, ptr noundef) local_unnamed_addr #1
+
+declare dso_local i32 @FindClose(ptr noundef) local_unnamed_addr #1
+
+declare dso_local i32 @RemoveDirectoryW(ptr noundef) local_unnamed_addr #1
+
+declare dso_local i32 @DeleteFileW(ptr noundef) local_unnamed_addr #1
 
 define dso_local range(i32 -1, 1) i32 @symlink(ptr noundef %0, ptr noundef %1) local_unnamed_addr #0 {
   %3 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %1, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
@@ -2681,8 +2778,6 @@ declare dso_local ptr @__p___argc() local_unnamed_addr #1
 declare dso_local ptr @__p___wargv() local_unnamed_addr #1
 
 declare dso_local i32 @MultiByteToWideChar(i32 noundef, i32 noundef, ptr noundef, i32 noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
-
-declare dso_local i32 @GetFileAttributesW(ptr noundef) local_unnamed_addr #1
 
 declare dso_local ptr @CreateWaitableTimerExW(ptr noundef, ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
 

@@ -115,6 +115,10 @@ int SetFileTime(HANDLE file, const u64 *created, const u64 *accessed, const u64 
 u32 GetFileAttributesW(const wchar *path);
 int CreateHardLinkW(const wchar *path, const wchar *existing, void *security);
 u8 CreateSymbolicLinkW(const wchar *path, const wchar *target, u32 flags);
+int DeleteFileW(const wchar *path);
+int RemoveDirectoryW(const wchar *path);
+HANDLE FindFirstFileW(const wchar *path, void *found);
+int FindClose(HANDLE find);
 
 #define CP_UTF8 65001u
 
@@ -540,6 +544,33 @@ int link(const char *from, const char *to) {
     if (!ok) set_errno(errno_of_win32(GetLastError()));
     free(wide_from);
     free(wide_to);
+    return ok ? 0 : -1;
+}
+
+/* WIN32_FIND_DATAW of kernel32; reserved0 is a reparse point's tag. */
+struct win32_find_data {
+    u32 attributes; u32 times[6]; u32 size_high, size_low;
+    u32 reserved0, reserved1; wchar name[260]; wchar alternate[14];
+};
+
+/* As CPython's os.unlink: a link to a directory goes by RemoveDirectoryW. */
+int unlink(const char *path) {
+    wchar *wide = wide_of(path);
+    if (!wide) return -1;
+    u32 attributes = GetFileAttributesW(wide);
+    int is_link = 0;
+    if (attributes != 0xffffffffu && (attributes & 0x10) && (attributes & 0x400)) {
+        struct win32_find_data found;
+        HANDLE find = FindFirstFileW(wide, &found);
+        if (find != (HANDLE)-1) {
+            /* IO_REPARSE_TAG_SYMLINK or IO_REPARSE_TAG_MOUNT_POINT (a junction). */
+            is_link = found.reserved0 == 0xA000000Cu || found.reserved0 == 0xA0000003u;
+            FindClose(find);
+        }
+    }
+    int ok = is_link ? RemoveDirectoryW(wide) : DeleteFileW(wide);
+    if (!ok) set_errno(errno_of_win32(GetLastError()));
+    free(wide);
     return ok ? 0 : -1;
 }
 
