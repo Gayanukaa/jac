@@ -20,6 +20,9 @@ impl python_global_site -> Path | None {
     } except (AttributeError, IndexError, OSError) {
         return None;
     }
+    if os.name == "nt" and len(globals_) > 1 {
+        return Path(globals_[1]);
+    }
     return Path(globals_[0]) if globals_ else None;
 }
 

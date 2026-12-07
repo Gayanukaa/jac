@@ -402,7 +402,11 @@ impl install(
                 return 0;
             }
             import site;
-            site_pkgs = Path(site.getsitepackages()[0]);
+            if os.name == "nt" {
+                site_pkgs = Path(site.getsitepackages()[1]);
+            } else {
+                site_pkgs = Path(site.getsitepackages()[0]);
+            }
         } else {
             host_config = get_config(force_discover=True);
             if host_config is None {
