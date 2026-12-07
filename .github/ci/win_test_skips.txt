@@ -18,6 +18,40 @@ tests/cli/test_precompile_worker_memory.jac macos patches sys.platform to darwin
 tests/toolchains/test_adapters.jac webkit expects POSIX path text; str(Path("/tmp/webview.cc")) is \tmp\webview.cc on Windows
 tests/client/test_web_seo.jac gateways writes robots.txt with Path.write_text, which stores \r\n on Windows; the gateways serve it as written
 tests/client/test_web_seo.jac forwarded writes robots.txt with Path.write_text, which stores \r\n on Windows; the server serves it as written
+tests/runtimelib/test_hmr.jac shared compares str(Path.relative_to()) with / text; Windows gives \ separators for the same files
+tests/cli/test_fmt_exit_codes.jac home compares str(Path.relative_to()) with / text; Windows gives \ separators for the same file
+jaclang/byllm/tests/test_byllm.jac cwd calls os.chdir("/tmp"), which does not exist on Windows
+jaclang/byllm/tests/test_parallel.jac parallelize=true its timed call is the file's first litellm import; this lane runs each file alone, where it fails on Linux too
+tests/cli/test_x_command.jac before mkdtemp() gives the 8.3 short %TEMP% path; the project venv comes from the resolved project root
+tests/cli/test_fmt_parallel.jac engages WorkPool forks its workers (pool_available is hasattr(os, "fork")); Windows runs the pool inline
+tests/cli/test_workpool_jobs.jac fits WorkPool forks its workers (pool_available is hasattr(os, "fork")); Windows runs the pool inline
+tests/compiler/backends/native/test_native_loop_entry_allocas.jac * imports the POSIX-only resource module at module level
+tests/compiler/backends/native/test_native_loop_local_release.jac * imports the POSIX-only resource module at module level
+tests/compiler/backends/native/test_native_tail_calls.jac * imports the POSIX-only resource module at module level
+tests/compiler/test_selfhost_rebuild.jac cold its child script imports the POSIX-only resource module
+tests/compiler/backends/native/test_native_gc.jac * every test measures RSS with /usr/bin/time
+tests/compiler/backends/native/test_native_entry_globals.jac augmented calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
+tests/compiler/backends/native/test_native_obj_str.jac stdout calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
+tests/compiler/backends/native/test_native_repr.jac stdout calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
+tests/compiler/backends/native/test_native_clib_callbacks.jac dynamic calls ctypes.CDLL(None), which Windows ctypes rejects (no process-wide handle)
+tests/compiler/backends/native/test_native_clib_abi.jac collision writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_abi.jac exposing writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_abi.jac sse writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_abi.jac inferred writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_abi.jac optional writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_abi.jac inline writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_abi.jac walk writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_aggregate_bytes.jac indirect writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_aggregate_bytes.jac standalone writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_scalar_struct_collision.jac beside writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_scalar_struct_collision.jac standalone writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
+tests/compiler/backends/native/test_native_clib_pointers.jac * stage_source writes a raw C:\Users path into import from "..." (33 of 45 tests); the variadic ones call printf or snprintf, which ucrtbase.dll does not export
+tests/compiler/backends/native/test_native_bool_arith_text.jac arithmetic reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_bool_text.jac membership reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_bool_text.jac predicates reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_sorted_sources.jac materialize reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_exc_scalar_args.jac natively reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_fstring_conditional.jac ternary reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 jaclang/scale/tests/microservices/test_app_precompile.jac despite hands seal_runtime_closure the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac explicit hands sealable_sources the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac unchanged seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
