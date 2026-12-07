@@ -1284,12 +1284,15 @@ graph import {
         },
         server.session.own_child_databases { process_alive, this_host },
     ]
-    data.dbcatalog --> client.targets.desktop.native.host_boot._migrate_legacy_database {
-        MAINTENANCE_DB,
-        connect_admin,
-        list_databases,
-        rename_database
-    }
+    data.dbcatalog --> [
+        cli.browser_engine._pid_alive { process_alive },
+        client.targets.desktop.native.host_boot._migrate_legacy_database {
+            MAINTENANCE_DB,
+            connect_admin,
+            list_databases,
+            rename_database
+        },
+    ]
     data.pg_dist ++> cli.commands.db._db_fetch { download_dist }
     data.pg_dist --> client.targets.desktop.desktop_build.stage_postgres {
         bundled_dist_dir,
