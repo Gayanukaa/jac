@@ -16,6 +16,8 @@ tests/payload/test_fetch_flows.jac symlinks asserts exec-bit modes after extract
 tests/payload/test_pack.jac trailer asserts pack's chmod 0o755, which Windows does not store
 tests/cli/test_precompile_worker_memory.jac macos patches sys.platform to darwin, but worker_rss_mb branches on os.name and its POSIX path imports resource
 tests/toolchains/test_adapters.jac webkit expects POSIX path text; str(Path("/tmp/webview.cc")) is \tmp\webview.cc on Windows
+tests/client/test_web_seo.jac gateways writes robots.txt with Path.write_text, which stores \r\n on Windows; the gateways serve it as written
+tests/client/test_web_seo.jac forwarded writes robots.txt with Path.write_text, which stores \r\n on Windows; the server serves it as written
 jaclang/scale/tests/microservices/test_app_precompile.jac despite hands seal_runtime_closure the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac explicit hands sealable_sources the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac unchanged seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
