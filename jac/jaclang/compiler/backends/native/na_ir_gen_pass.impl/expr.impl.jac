@@ -700,7 +700,9 @@ impl NaIRGenPass._codegen_name(nd: uni.Name) -> (ir.Value | None) {
     }
     if var_name == "__file__" and self.module?.loc and self.module.loc.mod_path {
         import os;
-        return self._make_global_string(real_path(self.module.loc.mod_path));
+        return self._make_global_string(
+            real_path(self.module.loc.mod_path).replace(os.sep, "/")
+        );
     }
 
     _np = nd.parent;
