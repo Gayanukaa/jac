@@ -1673,6 +1673,9 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
         _mark_host_rc_threaded(engine);
     }
     engine.static_init_symbols = list(plan.init_symbols());
+    if sys.platform == "win32" {
+        engine.static_init_symbols.insert(0, "__jac_win_floor_init");
+    }
     engine.static_init_chained = {JAC_ENTRY_SYMBOL};
     engine_any: any = engine;
     engine_any._jac_libraries = libraries;

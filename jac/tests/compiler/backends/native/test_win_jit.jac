@@ -149,6 +149,22 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
     assert ("ucrtbase.dll", "malloc") in seen , seen;
 }
 
+test "a win32 jit runs the floor init before any function it hands out" {
+    plan = _plan_for('with entry { print("a", 1); }\n');
+    def fake_load(lib_path: str) -> any {
+        return _FakeDll(lib_path, []);
+    }
+    mod = "jaclang.compiler.backends.native";
+    with patch(f"{mod}.link_plan.sys", _win32_sys()), patch(
+        f"{mod}.link_plan.load_jit_library", side_effect=fake_load
+    ) {
+        engine = jit_engine(plan);
+    }
+    # A host call looks a function up directly and never runs jac_entry.
+    inits = engine.static_init_symbols;
+    assert inits[0] == "__jac_win_floor_init" , inits;
+}
+
 test "a win32 jit loads a c library from its declared absolute path" {
     dll = os.path.join(tempfile.mkdtemp(prefix="jac-winjit-"), "libadd3.dll");
     dll = dll.replace("\\", "/");
