@@ -2,6 +2,42 @@ impl _is_token(text: str) -> bool {
     return bool(text) and all(ch in _TOKEN_CHARS for ch in text);
 }
 
+impl _accept_retry_loop -> asyncio.AbstractEventLoop {
+    import from asyncio.windows_events { IocpProactor }
+
+    class AcceptRetryProactor(IocpProactor) {
+        def accept(
+            self: AcceptRetryProactor, listener: socket.socket
+        ) -> asyncio.Future[tuple[socket.socket, any]] {
+            return asyncio.ensure_future(self._accept_retry(listener));
+        }
+
+        async def _accept_retry(
+            self: AcceptRetryProactor, listener: socket.socket
+        ) -> tuple[socket.socket, any] {
+            while True {
+                try {
+                    return await super.accept(listener);
+                } except OSError as exc {
+                    if exc?.winerror != _ERROR_NETNAME_DELETED {
+                        raise;
+                    }
+                }
+            }
+        }
+    }
+
+    def drop_accept_resets(loop: asyncio.AbstractEventLoop, context: dict[str, any]) {
+        if context.get('exception')?.winerror != _ERROR_NETNAME_DELETED {
+            loop.default_exception_handler(context);
+        }
+    }
+
+    loop = asyncio.ProactorEventLoop(AcceptRetryProactor());
+    loop.set_exception_handler(drop_accept_resets);
+    return loop;
+}
+
 impl ServingServer.postinit {
     if not self.host {
         self.host = self.settings.host;
@@ -161,7 +197,11 @@ impl ServingServer.run(
 ) -> int {
     main_coro: any = self._serve(on_ready=on_ready, port_retries=port_retries);
     try {
-        asyncio.run(main_coro);
+        if sys.platform == "win32" {
+            asyncio.run(main_coro, loop_factory=_accept_retry_loop);
+        } else {
+            asyncio.run(main_coro);
+        }
     } except KeyboardInterrupt {}
     return self.exit_code;
 }

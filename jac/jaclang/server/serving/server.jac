@@ -3,6 +3,7 @@ import inspect;
 import logging;
 import signal;
 import socket;
+import sys;
 import tempfile;
 import threading;
 import time;
@@ -63,6 +64,12 @@ obj ProtocolError(Exception) {
 
 
 def _is_token(text: str) -> bool;
+
+
+glob _ERROR_NETNAME_DELETED: int = 64;
+
+
+def _accept_retry_loop -> asyncio.AbstractEventLoop;
 
 
 obj ServingServer {
