@@ -1,4 +1,4 @@
-# <test file, from jac/> <one word of the test's name, or * for the file> <why>
+# <test file, from jac/> <a word of the test's title, matched as a substring, or * for the file> <why>
 tests/language/test_browse.jac --disable-gpu expects POSIX path text; str(Path("/tmp/profile-x")) is \tmp\profile-x on Windows
 tests/runtimelib/test_pg_resilience.jac reaped the windows server is TCP-only, and PgStore._reap_dead_sessions never reaps over TCP
 tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
@@ -8,3 +8,56 @@ tests/compiler/test_iface_cache.jac empty mkdtemp() gives the 8.3 short %TEMP% p
 jaclang/compiler/tests/test_graph_fragment_equivalence.jac topology the %TEMP% fixture copy and jaclang sit on different drives, and the output mirrors one drive
 tests/runtimelib/test_db_lifecycle.jac * each child recompiles jaclang under its test's fresh JAC_CACHE_HOME; the 26 tests took 44 min locally, past the 900 s cap
 jaclang/scale/tests/microservices/test_stop_signal_scope.jac session the test calls os.killpg on a POSIX session leader; Windows has no process groups
+tests/runtimelib/test_pgwire.jac tried its unix-socket case needs socket.AF_UNIX, which Windows Python lacks; the windows server is TCP-only
+tests/payload/test_assemble.jac stagings asserts real on-disk mode bits in the tar header, which Windows does not store
+tests/payload/test_assemble.jac frames asserts the owner exec bit of python/bin/python3, which Windows does not store
+tests/payload/test_assemble.jac own asserts 0o111 mode bits on the payload, which Windows does not store
+tests/payload/test_fetch_flows.jac symlinks asserts exec-bit modes after extraction, which Windows does not store
+tests/payload/test_pack.jac trailer asserts pack's chmod 0o755, which Windows does not store
+tests/cli/test_precompile_worker_memory.jac macos patches sys.platform to darwin, but worker_rss_mb branches on os.name and its POSIX path imports resource
+tests/toolchains/test_adapters.jac webkit expects POSIX path text; str(Path("/tmp/webview.cc")) is \tmp\webview.cc on Windows
+jaclang/scale/tests/microservices/test_app_precompile.jac despite hands seal_runtime_closure the 8.3 short %TEMP% path; the precompiler passes its realpath
+jaclang/scale/tests/microservices/test_app_precompile.jac explicit hands sealable_sources the 8.3 short %TEMP% path; the precompiler passes its realpath
+jaclang/scale/tests/microservices/test_app_precompile.jac unchanged seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac report seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac vendoring seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac checkout seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac unwritable seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac seeded seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac dist seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac alongside seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac edit seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac bootable seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_app_precompile.jac boots seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_bundle_jacignore.jac carries seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_seed_determinism.jac identical seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_fat_bundle.jac tree seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_fat_bundle.jac bare seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_fat_bundle.jac resolved seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_fat_bundle.jac deterministic seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_fat_bundle.jac prebuilt seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_fat_bundle.jac marker stages the pod's lib/python3.14 venv, but get_venv_site_packages looks up the host's Lib\site-packages
+jaclang/scale/tests/microservices/test_pvc_injector.jac excluded seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_pvc_injector.jac kubectl the pod's paths come out with Windows separators; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/microservices/test_pvc_injector.jac unreferenced the pod's paths come out with Windows separators; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/deploy/test_version_pin.jac delegating runs a #!/bin/sh stub as the pinned binary, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_version_pin.jac known deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/deploy/test_version_pin.jac preflight deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/deploy/test_client_build_fail_fast.jac succeeds runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_fail_fast.jac persistent runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_fail_fast.jac genuine runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_fail_fast.jac builds seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
+jaclang/scale/tests/deploy/test_client_build_stage.jac inputs runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac leaves runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac unchanged runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac longer runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac sanitized runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac ephemeral runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac printing runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac stopped runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac interrupted runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac references runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac nowhere runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac called runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac warning runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/deploy/test_client_build_stage.jac hints runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
