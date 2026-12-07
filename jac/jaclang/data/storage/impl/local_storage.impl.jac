@@ -78,12 +78,20 @@ impl LocalStorage.list_files(
         if recursive {
             for item in base.rglob("*") {
                 if item.is_file() {
-                    yield str(item.relative_to(self.base_path));
+                    if os.name == "nt" {
+                        yield item.relative_to(self.base_path).as_posix();
+                    } else {
+                        yield str(item.relative_to(self.base_path));
+                    }
                 }
             }
         } else {
             for item in base.iterdir() {
-                yield str(item.relative_to(self.base_path));
+                if os.name == "nt" {
+                    yield item.relative_to(self.base_path).as_posix();
+                } else {
+                    yield str(item.relative_to(self.base_path));
+                }
             }
         }
     }
@@ -130,5 +138,8 @@ impl LocalStorage.get_url(
     self: LocalStorage, path: str, expires_in: (int | None) = 3600
 ) -> str {
     file_path = self._resolve_path(path);
+    if os.name == "nt" {
+        return file_path.absolute().as_uri();
+    }
     return f"file://{file_path.absolute()}";
 }
