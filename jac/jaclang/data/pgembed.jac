@@ -3,6 +3,7 @@ import hashlib;
 import logging;
 import os;
 import signal;
+import socket;
 import subprocess;
 import threading;
 import time;
@@ -71,7 +72,8 @@ obj PgRuntime {
         _bin_dir: (str | None) postinit,
         _proc: (any | None) postinit,
         _lock: threading.RLock postinit,
-        _priv: (PgPrivPlan | None) postinit;
+        _priv: (PgPrivPlan | None) postinit,
+        _auto_port: bool postinit;
 
     def postinit -> None;
     def ensure -> ConnInfo;
@@ -82,6 +84,7 @@ obj PgRuntime {
     def drop_database(database: str, force: bool = False) -> bool;
     def databases(with_size: bool = True) -> list[DbRecord];
     def _sock_dir -> str;
+    def _adopt_pidfile_port -> None;
     def _priv_plan -> PgPrivPlan;
     def _run_as -> (PgRunAs | None);
     def _as_user -> dict[str, any];

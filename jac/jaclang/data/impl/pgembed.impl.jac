@@ -1,4 +1,7 @@
 def _effective_uid -> int;
+def _lock_file(fd: int, held: bool) -> None;
+def _free_tcp_port -> int;
+def _run_to_file(cmd: list[str]) -> subprocess.CompletedProcess;
 
 
 impl pg_run_candidates -> list[PgRunAs] {
@@ -57,6 +60,11 @@ impl PgRuntime.postinit -> None {
     self._proc = None;
     self._lock = threading.RLock();
     self._priv = None;
+    self._auto_port = False;
+    if not hasattr(socket, "AF_UNIX") {
+        self._auto_port = self.port == 0;
+        self.tcp = True;
+    }
     if self.port == 0 {
         self.port = SOCK_PORT;
     }
@@ -136,6 +144,9 @@ impl PgRuntime._grant_dir(path: str) -> None {
 
 impl PgRuntime.conninfo -> ConnInfo {
     if self.tcp {
+        if self._auto_port {
+            self._adopt_pidfile_port();
+        }
         return ConnInfo(
             host='127.0.0.1',
             port=self.port,
@@ -173,10 +184,9 @@ impl PgRuntime.ensure -> ConnInfo {
                 );
             }
         }
-        import fcntl;
         os.makedirs(os.path.dirname(self.data_dir) or '.', exist_ok=True);
         lock_f = open(self.data_dir + '.lock', 'w');
-        fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX);
+        _lock_file(lock_f.fileno(), True);
         started = False;
         try {
             if self.is_running() {
@@ -196,7 +206,7 @@ impl PgRuntime.ensure -> ConnInfo {
                 started = True;
             }
         } finally {
-            fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN);
+            _lock_file(lock_f.fileno(), False);
             lock_f.close();
         }
         self._wait_ready();
@@ -217,6 +227,9 @@ impl PgRuntime.is_running -> bool {
     try {
         with open(pidfile) as f {
             pid = int(f.readline().strip());
+        }
+        if os.name == "nt" {
+            return process_alive("", pid);
         }
         os.kill(pid, 0);
         return True;
@@ -335,6 +348,13 @@ impl pg_tuning_settings -> dict[str, str] {
 impl PgRuntime._server_opts -> str {
     listen = "-c listen_addresses=127.0.0.1" if self.tcp else "-c listen_addresses=''";
     tuning = ' '.join(f"-c {k}={v}" for (k, v) in pg_tuning_settings().items());
+    if os.name == "nt" {
+        return (
+            f"-p {self.port} -c listen_addresses=127.0.0.1 "
+            '-c unix_socket_directories="" '
+            f"-c dynamic_shared_memory_type=windows {tuning}"
+        );
+    }
     return (
         f"-p {self.port} {listen} "
         f"-c unix_socket_directories='{self._sock_dir()}' "
@@ -344,29 +364,33 @@ impl PgRuntime._server_opts -> str {
 
 
 impl PgRuntime._start(bin_dir: str) -> None {
+    if self._auto_port {
+        self.port = _free_tcp_port();
+    }
     os.makedirs(self._sock_dir(), exist_ok=True);
     self._grant_dir(self._sock_dir());
     opts = self._server_opts();
     log_path = os.path.join(self.data_dir, 'server.log');
-    res = subprocess.run(
-        [
-            os.path.join(bin_dir, 'pg_ctl'),
-            'start',
-            '-D',
-            self.data_dir,
-            '-o',
-            opts,
-            '-l',
-            log_path,
-            '-w',
-            '-t',
-            '60'
-        ],
-        capture_output=True,
-        text=True,
-        timeout=90,
-        **self._as_user()
-    );
+    cmd = [
+        os.path.join(bin_dir, 'pg_ctl'),
+        'start',
+        '-D',
+        self.data_dir,
+        '-o',
+        opts,
+        '-l',
+        log_path,
+        '-w',
+        '-t',
+        '60'
+    ];
+    if os.name == "nt" {
+        res = _run_to_file(cmd);
+    } else {
+        res = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=90, **self._as_user()
+        );
+    }
     if res.returncode != 0 {
         tail = '';
         try {
@@ -631,4 +655,55 @@ impl PgRuntime.serve -> int {
 impl _effective_uid -> int {
     `getter = os?.geteuid;
     return int(`getter()) if `getter is not None else -1;
+}
+
+impl PgRuntime._adopt_pidfile_port -> None {
+    try {
+        with open(os.path.join(self.data_dir, 'postmaster.pid')) as f {
+            lines = f.read().splitlines();
+        }
+    } except OSError {
+        return;
+    }
+    if len(lines) > 3 and lines[3].strip().isdigit() {
+        self.port = int(lines[3].strip());
+    }
+}
+
+impl _lock_file(fd: int, held: bool) -> None {
+    if os.name != "nt" {
+        import fcntl;
+        fcntl.flock(fd, fcntl.LOCK_EX if held else fcntl.LOCK_UN);
+        return;
+    }
+    import msvcrt;
+    if not held {
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1);
+        return;
+    }
+    while True {
+        try {
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1);
+            return;
+        } except OSError {
+            time.sleep(0.1);
+        }
+    }
+}
+
+impl _free_tcp_port -> int {
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s {
+        s.bind(('127.0.0.1', 0));
+        return int(s.getsockname()[1]);
+    }
+}
+
+impl _run_to_file(cmd: list[str]) -> subprocess.CompletedProcess {
+    import tempfile;
+    with tempfile.TemporaryFile() as sink {
+        res = subprocess.run(cmd, stdout=sink, stderr=subprocess.STDOUT, timeout=90);
+        sink.seek(0);
+        res.stderr = sink.read().decode(errors='replace');
+    }
+    return res;
 }

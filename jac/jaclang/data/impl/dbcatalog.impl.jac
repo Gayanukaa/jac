@@ -4,13 +4,17 @@ import from threading { Event, Lock, Thread }
 
 glob _heartbeats: dict[str, any] = {},
      _heartbeat_lock = Lock(),
-     _HEARTBEAT_WARN_AFTER_SECONDS = 300;
+     _HEARTBEAT_WARN_AFTER_SECONDS = 300,
+     _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
 
 def _registry_ddl -> str;
 
 
 def _heartbeat_column_ddl -> list[str];
+
+
+def _win_pid_alive(pid: int) -> bool;
 
 
 impl this_host -> str {
@@ -270,6 +274,9 @@ impl process_alive(host: str, pid: int) -> bool {
     if host and host != this_host() {
         return True;
     }
+    if os.name == "nt" {
+        return _win_pid_alive(pid);
+    }
     try {
         os.kill(pid, 0);
         return True;
@@ -279,6 +286,23 @@ impl process_alive(host: str, pid: int) -> bool {
         return True;
     } except OSError {
         return True;
+    }
+}
+
+
+impl _win_pid_alive(pid: int) -> bool {
+    import _winapi;
+    try {
+        handle = _winapi.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid);
+    } except PermissionError {
+        return True;
+    } except OSError {
+        return False;
+    }
+    try {
+        return _winapi.GetExitCodeProcess(handle) == _winapi.STILL_ACTIVE;
+    } finally {
+        _winapi.CloseHandle(handle);
     }
 }
 

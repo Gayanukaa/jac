@@ -12006,6 +12006,7 @@ graph import data {
             connect_admin,
             drop_database as catalog_drop
         },
+        pgembed.PgRuntime.is_running | store._owner_alive { process_alive },
     ]
     type dbcatalog ++> pgembed { DbRecord }
     pg_dist --> pgembed.PgRuntime._resolve_binaries { postgres_bin_dir }

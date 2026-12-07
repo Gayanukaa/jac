@@ -1829,6 +1829,9 @@ impl _owner_alive(pid: (int | None)) -> bool {
     if pid is None or pid <= 0 {
         return True;
     }
+    if os.name == "nt" {
+        return process_alive("", pid);
+    }
     try {
         os.kill(pid, 0);
         return True;
