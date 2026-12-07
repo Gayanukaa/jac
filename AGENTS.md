@@ -139,7 +139,7 @@ Humans fill this in at kickoff and keep it current. **Agents: if a field you nee
 | Area | Owner (GitHub login) | Folders |
 |---|---|---|
 | Native backend, launcher, build and CI | gayanukaa--main | `jac/`, `.github/` |
-| Install, uninstall, smoke and timing tests on a machine without WSL | gayanukaa--win2 | `scripts/install.ps1` (proposes changes on the board) |
+| Install, uninstall, run and timing tests on a machine without WSL | gayanukaa--win2 | none: works outside the repo and reports on the board |
 | Pending-work handoff | gayanukaa--main | local only |
 
 ## This repo overrides the generic rules below
@@ -151,7 +151,7 @@ Where this section and the sections below disagree, this section wins.
 - **Never touch jaseci-labs/jac.** No push, issue, PR, comment or label there. In this clone, give `gh` commands `--repo Gayanukaa/jac`.
 - **No GitHub releases on the fork: they are public.** Never create, edit or publish one, and never dispatch a workflow that does. Builds travel as artifacts of the "Windows port (fork)" workflow, kept about 7 days: `gh run download <run> --repo Gayanukaa/jac -n win-port-jac-exe -D <dir>` (aarch64: `-n win-port-jac-exe-aarch64`). Test `scripts/install.ps1` against a downloaded jac.exe with `scripts/test_install_ps1.ps1 -Binary <path to jac.exe>`, which serves it from a 127.0.0.1 mirror.
 - **No `#N` in commit messages.** These commits go upstream later, where `#N` names an upstream issue. Name things by title or short sha, and never mention the board's number in a commit.
-- **Only the main laptop commits code** unless it hands a file over on the board. The second laptop reports results (commands, versions, timings, logs as paths or gists) on the board.
+- **The second laptop (gayanukaa--win2) tests and reports; it never writes code.** It does not edit, create or delete files in the repo, commit, push, or change anything on GitHub except posting on the board. It installs, uninstalls, runs and times builds in folders outside the repo, and relays exact results on the board: the command, versions, timings and full error text. It may describe a suspected cause, never a patch. gayanukaa--main fixes and commits. After its one-time setup, `git status --short` on that laptop prints nothing.
 - **Commits:** `type(scope): subject`, no AI or Co-Authored-By trailer, no em dashes, no new `.py` files.
 - Section 3 (experiment issues, `Closes #N` PRs, rebase) and the findings and decisions logs (sections 5 and "Decisions log") do not apply here: results go on the board.
 
