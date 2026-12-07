@@ -193,6 +193,9 @@ impl _find_chrome -> str {
     if env {
         return env;
     }
+    if os.name == "nt" {
+        return _find_chrome_windows();
+    }
     import from shutil { which }
     for name in [
         "google-chrome",
@@ -249,6 +252,63 @@ impl _find_chrome -> str {
                 "chrome-headless-shell-linux-arm64/chrome-headless-shell",
                 "chrome-headless-shell-mac-x64/chrome-headless-shell",
                 "chrome-headless-shell-mac-arm64/chrome-headless-shell"
+            ] {
+                exe = d / rel;
+                if exe.exists() {
+                    return str(exe);
+                }
+            }
+        }
+    }
+    searched = ", ".join(str(pw) for pw in pw_dirs);
+    raise FileNotFoundError(
+        f"no Chrome/Chromium found; searched Playwright directories: {searched}; "
+            + "set JACBROWSER_CHROME"
+    );
+}
+
+impl _find_chrome_windows -> str {
+    import from shutil { which }
+    for name in ["chrome", "chromium"] {
+        path = which(name);
+        if path {
+            return path;
+        }
+    }
+    for var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+        base = os.environ.get(var);
+        if not base {
+            continue;
+        }
+        for rel in [
+            "Google/Chrome/Application/chrome.exe",
+            "Chromium/Application/chrome.exe"
+        ] {
+            app = Path(base) / rel;
+            if app.exists() {
+                return str(app);
+            }
+        }
+    }
+    local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local");
+    pw_dirs = [Path(local) / "ms-playwright"];
+    pw_env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH");
+    if pw_env and pw_env != "0" {
+        pw_dirs.insert(0, Path(pw_env));
+    }
+    for pw in pw_dirs {
+        if not pw.exists() {
+            continue;
+        }
+        for d in (
+            sorted(pw.`glob("chromium-*"), reverse=True)
+            + sorted(pw.`glob("chromium_headless_shell-*"), reverse=True)
+        ) {
+            for rel in [
+                "chrome-win64/chrome.exe",
+                "chrome-win/chrome.exe",
+                "chrome-headless-shell-win64/chrome-headless-shell.exe",
+                "chrome-win/headless_shell.exe"
             ] {
                 exe = d / rel;
                 if exe.exists() {
