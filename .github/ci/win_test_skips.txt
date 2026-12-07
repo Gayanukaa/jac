@@ -7,3 +7,4 @@ tests/compiler/test_iface_cache.jac normalizes os.path.relpath(dep) has no relat
 tests/compiler/test_iface_cache.jac empty mkdtemp() gives the 8.3 short %TEMP% path, but the test looks the dep up by its long realpath
 jaclang/compiler/tests/test_graph_fragment_equivalence.jac topology the %TEMP% fixture copy and jaclang sit on different drives, and the output mirrors one drive
 tests/runtimelib/test_db_lifecycle.jac * each child recompiles jaclang under its test's fresh JAC_CACHE_HOME; the 26 tests took 44 min locally, past the 900 s cap
+jaclang/scale/tests/microservices/test_stop_signal_scope.jac session the test calls os.killpg on a POSIX session leader; Windows has no process groups

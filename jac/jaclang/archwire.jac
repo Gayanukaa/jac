@@ -1285,9 +1285,9 @@ graph import {
         server.session.own_child_databases { process_alive, this_host },
     ]
     data.dbcatalog --> [
-        cli.browser_engine._pid_alive | scale.injector.bundle._pid_alive {
-            process_alive
-        },
+        cli.browser_engine._pid_alive
+            | scale.injector.bundle._pid_alive
+            | scale.runtime.orchestrator.process_manager._pid_alive { process_alive },
         client.targets.desktop.native.host_boot._migrate_legacy_database {
             MAINTENANCE_DB,
             connect_admin,

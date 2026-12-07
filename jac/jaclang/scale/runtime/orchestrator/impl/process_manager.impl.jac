@@ -597,6 +597,9 @@ impl _report_exit(name: str, exit_code: int, context: str) {
 
 impl _owns_group(pid: int) -> bool {
     import os;
+    if os.name == "nt" {
+        return False;
+    }
     try {
         pgid = os.getpgid(pid);
     } except (ProcessLookupError, OSError) {
@@ -627,6 +630,10 @@ impl _pid_alive(pid: int) -> bool {
     import os;
     if pid <= 0 {
         return False;
+    }
+    if os.name == "nt" {
+        import from jaclang.data.dbcatalog { process_alive }
+        return process_alive("", pid);
     }
     try {
         os.kill(pid, 0);
