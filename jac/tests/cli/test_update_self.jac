@@ -153,6 +153,11 @@ def run_flow(
             "jaclang.dist.self_update.platform_triple",
             return_value=("windows", "x86_64")
         ).start();
+    } elif os.name == "nt" {
+        # The default flows model a Linux host, so a Windows host pins that.
+        patch(
+            "jaclang.dist.self_update.platform_triple", return_value=("linux", "x86_64")
+        ).start();
     }
     if locked {
         # Windows refuses to delete a file another process has open.

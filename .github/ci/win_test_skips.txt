@@ -1,2 +1,4 @@
 # <test file, from jac/> <one word of the test's name, or * for the file> <why>
 tests/language/test_browse.jac --disable-gpu expects POSIX path text; str(Path("/tmp/profile-x")) is \tmp\profile-x on Windows
+tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
+tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows does not store
