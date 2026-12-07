@@ -1,6 +1,7 @@
 # <test file, from jac/> <a word of the test's title, matched as a substring, or * for the file> <why>
 tests/language/test_browse.jac --disable-gpu expects POSIX path text; str(Path("/tmp/profile-x")) is \tmp\profile-x on Windows
 tests/runtimelib/test_pg_resilience.jac reaped the windows server is TCP-only, and PgStore._reap_dead_sessions never reaps over TCP
+tests/runtimelib/test_serve_disconnect.jac abrupt CPython 3.14's proactor loop closes the listener when a client resets before accept (CPython issue 93821, fixed in 3.16)
 tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
 tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows does not store
 tests/compiler/test_iface_cache.jac normalizes os.path.relpath(dep) has no relative form when the cwd and %TEMP% are on different drives
