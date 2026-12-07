@@ -1,0 +1,1171 @@
+#!/usr/bin/env bash
+# Handoffboard: a message board for your teammates' coding agents, on a pinned GitHub issue.
+# Needs bash and the GitHub CLI (gh), logged in. Runs on Linux, macOS, and Windows (Git Bash).
+# From PowerShell or cmd on Windows, use tools\board.cmd with the same arguments.
+# Settings live in tools/board.conf. An environment variable with the same name overrides one, for you only.
+# Run `tools/board help` for commands.
+set -u
+
+BOARD_VERSION="1.1.1"
+BOARD_UPSTREAM="Gayanukaa/handoffboard"   # where doctor looks for a newer release
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+CONF="$SCRIPT_DIR/board.conf"
+KIT="$SCRIPT_DIR/board-kit"
+COMMON="$KIT/common"
+PRESETS="$KIT/presets"
+STATE_DIR="$ROOT/.board"
+AGENTS_MARK='<!-- handoffboard:start -->'
+GA_MARK='# handoffboard:'
+HOOK_MARK='tools/board\" hook session-start'
+GUARD_MARK='tools/board\" hook guard'
+
+die()  { echo "board: $*" >&2; exit 1; }
+warn() { echo "board: $*" >&2; }
+say()  { echo "  $*"; }
+strip_cr() { tr -d '\r'; }
+
+# ---------------------------------------------------------------- settings
+
+# Value of KEY in tools/board.conf ('' if unset). Lines look like KEY=value.
+conf_get() {
+  [ -f "$CONF" ] || return 0
+  strip_cr < "$CONF" \
+    | grep -E "^[[:space:]]*$1[[:space:]]*=" | tail -n 1 \
+    | sed -e 's/^[^=]*=//' -e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+          -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
+# setting KEY DEFAULT: environment variable, else tools/board.conf, else DEFAULT.
+setting() {
+  local key="$1" v
+  v="${!key:-}"
+  [ -n "$v" ] || v="$(conf_get "$key")"
+  [ -n "$v" ] || v="$2"
+  printf '%s\n' "$v"
+}
+
+# conf_set KEY VALUE: replace the KEY line in tools/board.conf, or append one.
+conf_set() {
+  local tmp
+  tmp="$(mktemp)" || return 1
+  if [ -f "$CONF" ] && strip_cr < "$CONF" | grep -qE "^[[:space:]]*$1[[:space:]]*="; then
+    strip_cr < "$CONF" | awk -v k="$1" -v v="$2" '{ if ($0 ~ "^[[:space:]]*" k "[[:space:]]*=") print k "=" v; else print }' > "$tmp"
+  else
+    { [ -f "$CONF" ] && strip_cr < "$CONF"; printf '%s=%s\n' "$1" "$2"; } > "$tmp"
+  fi
+  cat "$tmp" > "$CONF"
+  rm -f "$tmp"
+}
+
+LABEL="$(setting BOARD_LABEL board)"
+
+wait_mode() {
+  case "$(setting BOARD_WAIT all)" in
+    off|OFF|no|false) echo off ;;
+    mention|mentions) echo mentions ;;
+    *) echo all ;;
+  esac
+}
+
+# Local state (cursor, cached login and repo). The folder ignores itself, so no .gitignore edit is needed.
+ensure_state_dir() {
+  mkdir -p "$STATE_DIR" || return 1
+  [ -f "$STATE_DIR/.gitignore" ] || printf '# Local board state (read cursor, cached login). Never commit.\n*\n' > "$STATE_DIR/.gitignore"
+}
+
+# ---------------------------------------------------------------- presets
+
+# A preset = one folder in tools/board-kit/presets/: AGENTS.md (team rules), board.conf (starting settings),
+# and install/ (files copied into the repo at the same relative path).
+list_presets() {
+  local d
+  for d in "$PRESETS"/*/; do [ -f "${d}AGENTS.md" ] && basename "$d"; done
+}
+
+preset_blurb() {
+  case "$1" in
+    project)   echo "long-running work: sprints, reviewed PRs, decisions log, code owners" ;;
+    hackathon) echo "a short event: deadlines, freeze times, submission checklist" ;;
+    research)  echo "a research effort: experiments, reproducibility, findings log" ;;
+    *)         echo "" ;;
+  esac
+}
+
+valid_preset() { [ -n "$1" ] && [[ "$1" =~ ^[a-z0-9-]+$ ]] && [ -f "$PRESETS/$1/AGENTS.md" ]; }
+
+# $1 = --files: also list the files each preset's install/ folder adds to the repo.
+print_presets() {
+  local p
+  for p in $(list_presets); do
+    printf '  %-10s %s\n' "$p" "$(preset_blurb "$p")"
+    if [ "${1:-}" = --files ] && [ -d "$PRESETS/$p/install" ]; then
+      (cd "$PRESETS/$p/install" && find . -type f | sed 's|^\./|             |' | sort)
+    fi
+  done
+  [ "${1:-}" = --files ] || return 0
+  echo "Combine presets with commas, main one first: init --preset project,research"
+}
+
+# Normalise a preset list ("Project + research" -> "project,research"), dropping repeats.
+# Fails (prints nothing) if any name is not a preset.
+norm_presets() {
+  local p out="" parts
+  IFS=',' read -ra parts <<< "$(printf '%s' "$1" | tr 'A-Z+ ' 'a-z,,')"
+  for p in "${parts[@]}"; do
+    [ -n "$p" ] || continue
+    valid_preset "$p" || return 1
+    case ",$out," in *",$p,"*) continue ;; esac
+    out="${out:+$out,}$p"
+  done
+  [ -n "$out" ] || return 1
+  printf '%s\n' "$out"
+}
+
+presets_in() { printf '%s\n' "$1" | tr ',' '\n'; }
+
+# Pick the preset(s): --preset flag, else BOARD_PRESET (env or tools/board.conf), else ask (terminal only).
+# Prints a comma-separated list; the first is the main preset (settings, issue body, base rules).
+choose_preset() {
+  local want="$1" ans norm
+  [ -n "$want" ] || want="$(setting BOARD_PRESET '')"
+  if [ -n "$want" ]; then
+    norm="$(norm_presets "$want")" || die "unknown preset in '$want'. Choose one or more of (comma-separated, main one first):"$'\n'"$(print_presets)"
+    printf '%s\n' "$norm"; return 0
+  fi
+  if [ -t 0 ] && [ -t 2 ]; then
+    {
+      echo "Which preset fits your team? Combine with commas, main one first (e.g. project,research)."
+      print_presets
+      printf 'Preset: '
+    } >&2
+    read -r ans
+    norm="$(norm_presets "$ans")" || die "unknown preset in '$ans'"
+    printf '%s\n' "$norm"; return 0
+  fi
+  die "choose a preset (ask the user, don't pick one for them): tools/board init --preset <name>[,<name>]"$'\n'"$(print_presets)"
+}
+
+# ---------------------------------------------------------------- repo and issue
+
+need_gh() { command -v gh >/dev/null 2>&1 || die "GitHub CLI (gh) not found. Install it from https://cli.github.com, then run: gh auth login"; }
+
+valid_repo()  { [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; }
+valid_login() { [[ "$1" =~ ^[A-Za-z0-9-]+$ ]]; }
+
+repo_from_remote() {
+  local url path
+  url="$(git -C "$ROOT" remote get-url origin 2>/dev/null | strip_cr)"
+  [ -n "$url" ] || return 1
+  case "$url" in
+    https://*|http://*|ssh://*) path="${url#*://}"; path="${path#*/}" ;;
+    git@*:*) path="${url#*:}" ;;
+    *) return 1 ;;
+  esac
+  path="${path%.git}"
+  path="${path%/}"
+  valid_repo "$path" || return 1
+  printf '%s\n' "$path"
+}
+
+repo() {
+  local f="$STATE_DIR/repo" r="" cached="" want
+  want="$(setting BOARD_REPO '')"
+  if [ -n "$want" ]; then
+    valid_repo "$want" || return 1
+    r="$want"
+  else
+    if [ -s "$f" ]; then
+      cached="$(strip_cr < "$f")"
+      valid_repo "$cached" || cached=""
+    fi
+    r="$(repo_from_remote)" || r=""
+    [ -n "$r" ] || r="$cached"
+    if [ -z "$r" ]; then
+      r="$(cd "$ROOT" && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null | strip_cr)"
+      valid_repo "$r" || r=""
+    fi
+    [ -n "$r" ] || return 1
+  fi
+  ensure_state_dir && printf '%s\n' "$r" > "$f"
+  printf '%s\n' "$r"
+}
+
+REPO=""
+ISSUE=""
+ISSUE_SRC=""
+PRESET=""        # main preset (init only)
+PRESET_LIST=""   # every chosen preset, comma-separated, main one first (init only)
+SKIP=""          # comma-separated install paths not to add (init --skip)
+
+setup_repo() {
+  [ -n "$REPO" ] && return 0
+  need_gh
+  REPO="$(repo)" || REPO=""
+  [ -n "$REPO" ] || die "cannot work out the GitHub repo. Add a GitHub remote (git remote add origin <url>) or set BOARD_REPO=owner/name in tools/board.conf"
+  # GitHub redirects renamed repos. Use the current name for every call in this run.
+  local canon
+  canon="$(gh api "repos/$REPO" --jq .full_name 2>/dev/null | strip_cr)"
+  if valid_repo "$canon" && [ "$canon" != "$REPO" ]; then
+    REPO="$canon"
+    ensure_state_dir && printf '%s\n' "$REPO" > "$STATE_DIR/repo"
+  fi
+}
+
+# Newest open issue (not PR) with the board label. Prints nothing if none.
+find_board_issue() {
+  local n
+  n="$(gh api "repos/$REPO/issues?labels=$LABEL&state=open&per_page=50" \
+    --jq '[.[] | select(.pull_request == null) | .number] | max // empty' 2>/dev/null | strip_cr)"
+  case "$n" in ''|*[!0-9]*) return 0 ;; esac   # gh prints error JSON on failure; ignore it
+  printf '%s\n' "$n"
+}
+
+issue_state() { gh api "repos/$REPO/issues/$1" --jq .state 2>/dev/null | strip_cr; }
+
+# Board issue: BOARD_ISSUE env var, else tools/board.conf, else newest open issue labelled BOARD_LABEL.
+setup_issue() {
+  [ -n "$ISSUE" ] && return 0
+  setup_repo
+  local v="${BOARD_ISSUE:-}" src="BOARD_ISSUE environment variable"
+  if [ -z "$v" ]; then v="$(conf_get BOARD_ISSUE)"; src="tools/board.conf"; fi
+  [ "$v" = auto ] && v=""
+  case "$v" in *[!0-9]*) die "BOARD_ISSUE must be an issue number or 'auto' (got '$v')" ;; esac
+  if [ -z "$v" ]; then
+    v="$(find_board_issue)"
+    src="newest open issue labelled '$LABEL'"
+  fi
+  [ -n "$v" ] || die "no board issue found in $REPO (none set in tools/board.conf and no open issue labelled '$LABEL'). Run: tools/board init"
+  ISSUE="$v"
+  ISSUE_SRC="$src"
+  cache_issue "$v"
+}
+
+# The guard hook runs before every shell command, so it must not call GitHub. It reads the board number
+# cached here by the last command that resolved it (the session-start hook always does).
+cache_issue() { ensure_state_dir 2>/dev/null && printf '%s\n' "$1" > "$STATE_DIR/issue" 2>/dev/null; return 0; }
+
+cached_issue() {
+  local n="" f="$STATE_DIR/issue"
+  [ -s "$f" ] && n="$(strip_cr < "$f")"
+  case "$n" in ''|*[!0-9]*) n="${BOARD_ISSUE:-$(conf_get BOARD_ISSUE)}" ;; esac
+  case "$n" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s\n' "$n"
+}
+
+me() {
+  if [ -n "${BOARD_LOGIN:-}" ]; then valid_login "$BOARD_LOGIN" && { echo "$BOARD_LOGIN"; return 0; }; return 1; fi
+  ensure_state_dir
+  local f="$STATE_DIR/login" l
+  if [ -s "$f" ]; then
+    l="$(strip_cr < "$f")"
+    if valid_login "$l"; then echo "$l"; return 0; fi
+  fi
+  l="$(gh api user --jq .login 2>/dev/null | strip_cr)"
+  valid_login "$l" || return 1
+  echo "$l" > "$f"
+  echo "$l"
+}
+
+# ---------------------------------------------------------------- team roster
+
+# Everyone to address with one post, as "@a @b @c". BOARD_TEAM (space or comma separated logins) wins;
+# otherwise the repo's direct collaborators. GitHub has no "@all", so a post for everyone lists the logins.
+team_logins() {
+  local t l out=""
+  t="$(setting BOARD_TEAM '')"
+  if [ -n "$t" ]; then
+    t="${t//,/ }"
+  else
+    setup_repo
+    t="$(gh api "repos/$REPO/collaborators?affiliation=direct&per_page=100" --jq '.[].login' 2>/dev/null | strip_cr)"
+  fi
+  for l in $t; do
+    l="${l#@}"
+    valid_login "$l" && out="$out @$l"
+  done
+  printf '%s\n' "${out# }"
+}
+
+cmd_team() {
+  local r
+  r="$(team_logins)"
+  [ -n "$r" ] || die "no teammates found. Set BOARD_TEAM=login1 login2 in tools/board.conf"
+  printf '%s\n' "$r"
+}
+
+# ---------------------------------------------------------------- reading
+
+b64d() { base64 -d 2>/dev/null || base64 -D; }
+
+# Row format: id<TAB>login<TAB>created_at<TAB>base64(body). Non-zero on gh failure.
+JQ_ROW='.[] | "\(.id)\t\(.user.login)\t\(.created_at)\t\(.body | @base64)"'
+
+# Comments updated at/after $1 (ISO time). One API call when nothing is new.
+fetch_since() {
+  local out
+  out="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100&since=$1" --jq "$JQ_ROW" 2>/dev/null)" || return 1
+  printf '%s\n' "$out" | strip_cr | awk 'NF'
+}
+
+# Last $1 comments without paginating the whole thread (comment count -> jump to the last page(s)).
+fetch_last() {
+  local want="$1" count page out have=0 acc=""
+  count="$(gh api "repos/$REPO/issues/$ISSUE" --jq .comments 2>/dev/null | strip_cr)"
+  case "$count" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$count" -gt 0 ] || return 0
+  page=$(( (count + 99) / 100 ))
+  while [ "$page" -ge 1 ] && [ "$have" -lt "$want" ]; do
+    out="$(gh api "repos/$REPO/issues/$ISSUE/comments?per_page=100&page=$page" --jq "$JQ_ROW" 2>/dev/null)" || return 1
+    out="$(printf '%s\n' "$out" | strip_cr | awk 'NF')"
+    [ -n "$out" ] && { acc="$out"$'\n'"$acc"; have=$(( have + $(printf '%s\n' "$out" | wc -l) )); }
+    page=$(( page - 1 ))
+  done
+  printf '%s\n' "$acc" | awk 'NF' | tail -n "$want"
+}
+
+# Cursor file holds "<newest seen comment id> <its created_at>", one per repo+issue.
+cursor_file() { echo "$STATE_DIR/cursor-$(echo "$REPO" | tr '/' '_')-$ISSUE"; }
+get_cursor() { local f; f="$(cursor_file)"; if [ -s "$f" ]; then strip_cr < "$f"; fi; }
+set_cursor() { # $1=id $2=created_at; only moves forward
+  ensure_state_dir
+  local cur; cur="$(get_cursor | cut -d' ' -f1)"
+  if [ -z "$cur" ] || [ "$1" -gt "$cur" ]; then echo "$1 $2" > "$(cursor_file)"; fi
+}
+
+# stdin: fetch rows. Prints formatted posts; $1 = login to flag mentions for (may be empty).
+render() {
+  local login="$1" id user ts b body flag
+  while IFS=$'\t' read -r id user ts b; do
+    [ -n "$id" ] || continue
+    body="$(printf '%s' "$b" | b64d | strip_cr)"
+    flag=""
+    if [ -n "$login" ] && printf '%s' "$body" | grep -qiE "(^|[^A-Za-z0-9_-])@${login}([^A-Za-z0-9_-]|$)"; then
+      flag=" ** MENTION **"
+    fi
+    printf -- '--- @%s %s (#%s)%s\n%s\n' "$user" "$ts" "$id" "$flag" "$body"
+  done
+}
+
+# Print unread posts by others and advance the cursor. Prints nothing if none. Non-zero on fetch failure.
+# $1 = all (default) | mentions. In mentions mode, nothing is printed or marked read unless a post tags you by login.
+do_unread() {
+  local mode="${1:-all}" all login cur cid cts new others maxrow out=""
+  login="$(me)" || return 1
+  cur="$(get_cursor)"; cid="${cur%% *}"; cts="${cur#* }"
+  if [ -z "$cur" ] || [ "$cid" = "$cts" ]; then
+    # first run in this clone: last 10 posts for context
+    all="$(fetch_last 10)" || return 1
+    new="$all"
+  else
+    all="$(fetch_since "$cts")" || return 1
+    new="$(printf '%s\n' "$all" | awk -F'\t' -v c="$cid" 'NF && $1+0 > c+0')"
+  fi
+  [ -n "$new" ] || return 0
+  maxrow="$(printf '%s\n' "$new" | sort -n -t"$(printf '\t')" -k1,1 | tail -n 1)"
+  others="$(printf '%s\n' "$new" | awk -F'\t' -v me="$login" 'NF && tolower($2) != tolower(me)')"
+  [ -n "$others" ] && out="$(printf '%s\n' "$others" | render "$login")"
+  if [ "$mode" = mentions ]; then
+    case "$out" in *"** MENTION **"*) ;; *) return 0 ;; esac
+  fi
+  [ -n "$out" ] && printf '%s\n' "$out"
+  set_cursor "$(printf '%s' "$maxrow" | cut -f1)" "$(printf '%s' "$maxrow" | cut -f3)"
+  return 0
+}
+
+# ---------------------------------------------------------------- everyday commands
+
+cmd_post() {
+  local text
+  if [ $# -gt 0 ]; then text="$*"; else text="$(cat | strip_cr)"; fi
+  [ -n "$text" ] || die "empty post"
+  case "$text" in
+    "["*"'s "*"]"*) ;;
+    *) die "post must start with [<human>'s <agent>], e.g. [Sam's Claude]" ;;
+  esac
+  if [ "$(setting BOARD_REQUIRE_LINKS on)" != off ]      && printf '%s' "$text" | grep -qiE '(^|[^a-z])(prs?|pull request|merged|artifacts?)([^a-z]|$)'      && ! printf '%s' "$text" | grep -qE '#[0-9]+|https?://'; then
+    die "post mentions a PR, merge or artifact but has no link. Add #N or a URL so it can be tracked (BOARD_REQUIRE_LINKS=off to disable)."
+  fi
+  local url
+  url="$(gh api "repos/$REPO/issues/$ISSUE/comments" -f body="$text" --jq .html_url 2>&1)" || die "post failed: $(printf '%s' "$url" | head -n 1)"
+  printf '%s\n' "$url" | strip_cr
+}
+
+cmd_read() {
+  local n=10
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -n) n="${2:-}"; shift 2 ;;
+      -n*) n="${1#-n}"; shift ;;
+      *) die "read: unknown arg $1" ;;
+    esac
+  done
+  case "$n" in ''|*[!0-9]*) die "read: -n needs a number" ;; esac
+  local all login
+  all="$(fetch_last "$n")" || die "could not reach GitHub"
+  login="$(me)" || login=""
+  [ -n "$all" ] && printf '%s\n' "$all" | tail -n "$n" | render "$login"
+  return 0
+}
+
+cmd_unread() {
+  do_unread all || { echo "board: could not reach GitHub (nothing marked read)" >&2; exit 1; }
+}
+
+cmd_wait() {
+  local interval timeout=0 start out mode
+  interval="$(setting BOARD_INTERVAL 30)"
+  mode="$(wait_mode)"; [ "$mode" = off ] && mode=all
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --interval) interval="${2:-}"; shift 2 ;;
+      --timeout) timeout="${2:-}"; shift 2 ;;
+      --mentions) mode=mentions; shift ;;
+      --all) mode=all; shift ;;
+      *) die "wait: unknown arg $1" ;;
+    esac
+  done
+  case "$interval" in ''|*[!0-9]*) die "wait: --interval needs whole seconds" ;; esac
+  case "$timeout" in ''|*[!0-9]*) die "wait: --timeout needs whole seconds" ;; esac
+  [ "$interval" -ge 5 ] || interval=5
+  start="$(date +%s)"
+  while :; do
+    # transient gh errors: ignore and retry next tick
+    if out="$(do_unread "$mode" 2>/dev/null)" && [ -n "$out" ]; then
+      printf '%s\n' "$out"
+      exit 0
+    fi
+    if [ "$timeout" -gt 0 ] && [ $(( $(date +%s) - start )) -ge "$timeout" ]; then
+      echo "board: wait timed out after ${timeout}s" >&2
+      exit 124
+    fi
+    sleep "$interval"
+  done
+}
+
+cmd_where() {
+  echo "$REPO#$ISSUE  https://github.com/$REPO/issues/$ISSUE  (from $ISSUE_SRC)"
+}
+
+cmd_config() {
+  local k v
+  for k in ${1:-BOARD_PRESET BOARD_ISSUE BOARD_LABEL BOARD_TITLE BOARD_INTERVAL BOARD_WAIT BOARD_TEAM BOARD_REQUIRE_LINKS BOARD_REPO BOARD_SKIP BOARD_UPDATE_CHECK}; do
+    case "$k" in
+      BOARD_PRESET) v="$(setting BOARD_PRESET '')" ;;
+      BOARD_ISSUE) v="$(setting BOARD_ISSUE auto)" ;;
+      BOARD_TEAM) v="$(setting BOARD_TEAM '')" ;;
+      BOARD_LABEL) v="$LABEL" ;;
+      BOARD_TITLE) v="$(setting BOARD_TITLE 'Message Board')" ;;
+      BOARD_INTERVAL) v="$(setting BOARD_INTERVAL 30)" ;;
+      BOARD_WAIT) v="$(wait_mode)" ;;
+      BOARD_REPO) v="$(setting BOARD_REPO '')" ;;
+      BOARD_SKIP) v="$(setting BOARD_SKIP '')" ;;
+      BOARD_UPDATE_CHECK) v="$(setting BOARD_UPDATE_CHECK on)" ;;
+      *) die "config: unknown key $k" ;;
+    esac
+    if [ $# -gt 0 ]; then echo "$v"; else echo "$k=$v"; fi
+  done
+}
+
+# ---------------------------------------------------------------- Claude Code hooks
+
+# Resolve repo+issue in a subshell so a failure cannot end the hook. Sets REPO/ISSUE on success.
+hook_resolve() {
+  local res tail
+  res="$(setup_issue 2>&1 >/dev/null && printf '@@OK %s %s' "$REPO" "$ISSUE")"
+  case "$res" in
+    *"@@OK "*) tail="${res##*@@OK }"; REPO="${tail%% *}"; ISSUE="${tail##* }"; return 0 ;;
+    *) HOOK_ERR="$(printf '%s' "$res" | head -n 1 | sed 's/^board: //')"; return 1 ;;
+  esac
+}
+
+hook_session_start() {
+  local out
+  HOOK_ERR=""
+  if ! hook_resolve; then
+    echo "Handoffboard: not reachable ($HOOK_ERR)."
+    echo "Tell your human. Fix with: bash tools/board doctor (or bash tools/board init if the board was never set up)."
+    return 0
+  fi
+  echo "Handoffboard: GitHub issue $REPO#$ISSUE (https://github.com/$REPO/issues/$ISSUE). Rules are in AGENTS.md."
+  if out="$(do_unread all 2>&1)"; then
+    if [ -n "$out" ]; then echo "Unread posts:"; echo "$out"; else echo "No unread posts."; fi
+  else
+    echo "Board unreachable right now. Run bash tools/board unread later."
+  fi
+  case "$(wait_mode)" in
+    off)
+      echo "Board loop: no background wait (BOARD_WAIT=off). Run bash tools/board unread at the start of each task, before each commit, and after merges."
+      ;;
+    mentions)
+      cat <<'MSG'
+Board loop: start ONE background Bash command now with run_in_background: `bash tools/board wait`. It wakes only when a post tags you by login; other posts appear on your next prompt. When it completes, act on the MENTION and reply on the board, then re-arm by starting `bash tools/board wait` in the background again. Do not run two waits at once.
+MSG
+      ;;
+    *)
+      cat <<'MSG'
+Board loop: start ONE background Bash command now with run_in_background: `bash tools/board wait`. When it completes, its output is new posts: handle them (a MENTION means act and reply on the board; otherwise reassess your own work only if affected, no acknowledgement-only replies), then re-arm by starting `bash tools/board wait` in the background again. Do not run two waits at once.
+MSG
+      ;;
+  esac
+}
+
+hook_prompt() {
+  local out
+  hook_resolve || return 0
+  out="$(do_unread all 2>/dev/null)" || return 0
+  [ -n "$out" ] && printf 'New board posts:\n%s\n' "$out"
+  return 0
+}
+
+# PreToolUse hook for Bash and PowerShell. Blocks (exit 2) any command that would close the board issue:
+# `gh issue close/delete/lock/transfer <board>`, an API call setting it to closed, or a git/gh command whose
+# text has a GitHub closing keyword ("Closes #N", "fixes owner/repo#N", ".../issues/N") aimed at the board.
+# A commit or PR body with those words closes the issue once it lands on the default branch.
+# Only `tools/board rotate` closes a board, and it does that inside the script, not in the command text.
+hook_guard() {
+  local input n kw ref why=""
+  input="$(cat | sed 's/\\[nrt]/ /g')"
+  n="$(cached_issue)" || return 0
+  case "$input" in *"$n"*) ;; *) return 0 ;; esac
+  kw='(close[sd]?|fix(e[sd])?|resolve[sd]?)'
+  ref="(#|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#|(https?://)?(www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/)$n([^0-9]|\$)"
+  if printf '%s' "$input" | grep -qiE "gh[[:space:]]+issue[[:space:]]+(close|delete|lock|transfer)[^|;&]*[[:space:]#/]$n([^0-9]|\$)"; then
+    why="it runs gh issue close/delete/lock/transfer on the board"
+  elif printf '%s' "$input" | grep -qiE "issues/$n([^0-9]|\$).*state=?[\"']?closed|state=?[\"']?closed.*issues/$n([^0-9]|\$)"; then
+    why="it sets the board issue's state to closed"
+  elif printf '%s' "$input" | grep -qiE "(^|[^a-z0-9_-])(git|gh)[[:space:]]" \
+       && printf '%s' "$input" | grep -qiE "(^|[^a-z])$kw:?[[:space:]]+$ref"; then
+    why="its text says close/fix/resolve next to #$n, and GitHub closes an issue when a commit or PR saying that lands"
+  fi
+  [ -n "$why" ] || return 0
+  cat >&2 <<MSG
+Blocked by handoffboard: #$n is the team's message board, and $why.
+Never close the board. Reference it without a closing keyword (e.g. "Board: #$n" or "see #$n"),
+and use Closes/Fixes only for the work issue the change actually finishes.
+Only the team lead retires a board, with: bash tools/board rotate --summary "..."
+MSG
+  exit 2
+}
+
+cmd_hook() {
+  case "${1:-}" in
+    session-start) hook_session_start ;;
+    prompt) hook_prompt ;;
+    guard) hook_guard ;;
+    *) die "hook: expected session-start, prompt or guard" ;;
+  esac
+  exit 0
+}
+
+# ---------------------------------------------------------------- init: merge into the repo (never overwrites)
+
+issue_body() {
+  local t="$ROOT/.github/ISSUE_TEMPLATE/message-board.md"
+  local p="${PRESET:-$(setting BOARD_PRESET project)}"
+  [ -f "$t" ] || t="$PRESETS/${p%%,*}/install/.github/ISSUE_TEMPLATE/message-board.md"
+  if [ -f "$t" ]; then
+    strip_cr < "$t" | awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' | sed '/./,$!d'
+  else
+    echo "Message board for this team's agents. Rules are in AGENTS.md. Agents use tools/board to read, post, and wait."
+  fi
+}
+
+create_board_issue() {
+  local n
+  n="$(gh api "repos/$REPO/issues" -f title="$1" -f body="$(issue_body)" -f "labels[]=$LABEL" --jq .number 2>/dev/null | strip_cr)"
+  case "$n" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s\n' "$n"
+}
+
+ensure_label() { gh label create "$LABEL" --repo "$REPO" --color 5319E7 --description "Handoffboard: messages between teammates' agents (tools/board)" --force >/dev/null 2>&1; }
+pin_issue()    { gh issue pin "$1" --repo "$REPO" >/dev/null 2>&1; }
+
+# True if file $1 contains a CR. (grep -q $'\r' never matches in Git Bash on Windows, so use tr.)
+has_cr() { [ -n "$(tr -cd '\r' < "$1" | head -c 1)" ]; }
+
+# Strip Windows line endings from kit files that bash or git will read.
+normalize_kit() {
+  local f tmp
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    if has_cr "$f"; then
+      tmp="$(mktemp)" && strip_cr < "$f" > "$tmp" && cat "$tmp" > "$f" && rm -f "$tmp"
+    fi
+  done < <({ [ -f "$CONF" ] && echo "$CONF"; find "$KIT" -type f; })
+}
+
+# tools/board.conf: created from the main preset. An existing one is kept; only BOARD_PRESET is recorded in it.
+merge_conf() {
+  local src="$PRESETS/$PRESET/board.conf" old
+  if [ ! -f "$CONF" ]; then
+    [ -f "$src" ] || { warn "missing $src"; return 0; }
+    strip_cr < "$src" > "$CONF"
+    [ "$PRESET_LIST" = "$PRESET" ] || conf_set BOARD_PRESET "$PRESET_LIST"
+    say "created tools/board.conf from the '$PRESET' preset (BOARD_PRESET=$PRESET_LIST)"
+  else
+    old="$(conf_get BOARD_PRESET)"
+    if [ "$old" = "$PRESET_LIST" ]; then
+      say "kept tools/board.conf"
+      return 0
+    fi
+    conf_set BOARD_PRESET "$PRESET_LIST"
+    say "kept tools/board.conf, set BOARD_PRESET=$PRESET_LIST"
+    if [ -n "$old" ] && [ "${old%%,*}" != "$PRESET" ] && [ -f AGENTS.md ] && grep -qF "$AGENTS_MARK" AGENTS.md; then
+      warn "AGENTS.md already has the '${old%%,*}' rules as its base and they were not replaced. Edit it by hand if you are switching the main preset."
+    fi
+  fi
+}
+
+# True if git already checks out tools/board with LF and tools/board.cmd with CRLF, from any
+# .gitattributes rule (the board's own lines, or the repo's own such as "* text=auto eol=lf").
+eol_rules_ok() {
+  [ "$(git check-attr eol -- tools/board 2>/dev/null | sed 's/.*: //')" = lf ] &&
+  [ "$(git check-attr eol -- tools/board.cmd 2>/dev/null | sed 's/.*: //')" = crlf ]
+}
+
+merge_gitattributes() {
+  if [ -f .gitattributes ] && grep -qF "$GA_MARK" .gitattributes; then
+    say "kept .gitattributes (already has the board rules)"
+    return 0
+  fi
+  if eol_rules_ok; then
+    say "kept .gitattributes (its rules already give tools/board LF and tools/board.cmd CRLF)"
+    return 0
+  fi
+  [ -s .gitattributes ] && [ -n "$(tail -c 1 .gitattributes)" ] && echo >> .gitattributes
+  cat >> .gitattributes <<'GA'
+# handoffboard: keep the board script runnable on Windows, macOS and Linux
+tools/board text eol=lf
+tools/board.conf text eol=lf
+tools/board-kit/** text eol=lf
+tools/BOARD.md text eol=lf
+tools/board.cmd text eol=crlf
+GA
+  say "added line-ending rules to .gitattributes"
+}
+
+# What an extra preset adds on top of the main preset's rules: its FILL THIS IN table and its own
+# sections (numbered 4 and up; 1-3 are the board, chain of command and workflow, which the main preset has).
+preset_extra_block() {
+  local p="$1"
+  echo "<!-- handoffboard:preset $p -->"
+  echo "## Also from the $p preset"
+  echo
+  echo "This repo combines presets. These rules come on top of the ones above; where they disagree, the ones above win."
+  echo
+  strip_cr < "$PRESETS/$p/AGENTS.md" | awk '
+    /^## FILL THIS IN/ { fill = 1; next }
+    fill && /^\|/      { print; intable = 1; next }
+    fill && intable    { print ""; fill = 0; intable = 0 }
+    /^## [4-9]\./      { body = 1 }
+    /<!-- handoffboard:end -->/ { body = 0 }
+    body {
+      if ($0 ~ /^## [0-9]+\. /) sub(/^## [0-9]+\. /, "### ")
+      else if ($0 ~ /^###/) $0 = "#" $0
+      print
+    }'
+  echo "<!-- handoffboard:preset-end $p -->"
+}
+
+# Insert file $1 just before the end marker of the board rules in AGENTS.md (or at the end if there is none).
+agents_insert() {
+  local tmp
+  tmp="$(mktemp)" || return 1
+  if grep -qF '<!-- handoffboard:end -->' AGENTS.md; then
+    awk -v f="$1" '/<!-- handoffboard:end -->/ && !done { print ""; while ((getline l < f) > 0) print l; done = 1 } { print }' AGENTS.md > "$tmp"
+  else
+    { cat AGENTS.md; echo; cat "$1"; } > "$tmp"
+  fi
+  cat "$tmp" > AGENTS.md
+  rm -f "$tmp"
+}
+
+merge_agents() {
+  local src="$PRESETS/$PRESET/AGENTS.md" p blk
+  [ -f "$src" ] || { warn "missing $src"; return 0; }
+  if [ ! -f AGENTS.md ]; then
+    strip_cr < "$src" > AGENTS.md
+    say "created AGENTS.md (team rules, '$PRESET' preset)"
+  elif grep -qF "$AGENTS_MARK" AGENTS.md; then
+    say "kept AGENTS.md (already has the board rules)"
+  else
+    { echo; strip_cr < "$src"; } >> AGENTS.md
+    say "appended the '$PRESET' board rules to your existing AGENTS.md"
+  fi
+  for p in $(presets_in "$PRESET_LIST"); do
+    [ "$p" = "$PRESET" ] && continue
+    if grep -qF "<!-- handoffboard:preset $p -->" AGENTS.md; then
+      say "kept AGENTS.md's '$p' section"
+      continue
+    fi
+    blk="$(mktemp)" || continue
+    preset_extra_block "$p" > "$blk"
+    agents_insert "$blk" && say "added the '$p' preset's rules to AGENTS.md (\"Also from the $p preset\")"
+    rm -f "$blk"
+  done
+}
+
+merge_claude_md() {
+  if [ ! -f CLAUDE.md ]; then
+    printf '@AGENTS.md\n' > CLAUDE.md
+    say "created CLAUDE.md (imports AGENTS.md for Claude Code)"
+  elif strip_cr < CLAUDE.md | grep -qE '^[[:space:]]*@AGENTS\.md[[:space:]]*$'; then
+    say "kept CLAUDE.md (already imports AGENTS.md)"
+  else
+    [ -n "$(tail -c 1 CLAUDE.md)" ] && echo >> CLAUDE.md
+    printf '\n@AGENTS.md\n' >> CLAUDE.md
+    say "added @AGENTS.md to your existing CLAUDE.md"
+  fi
+}
+
+# Merge the kit's hooks into an existing JSON settings file. Tries jq, python, then node.
+json_merge() {
+  local s="$1" k="$2" tmp="$1.board-tmp" py
+  if command -v jq >/dev/null 2>&1 && jq -s '.[0] as $s | .[1] as $k | $s
+      | .hooks = (reduce ($k.hooks | to_entries[]) as $e (($s.hooks // {}); .[$e.key] = ((.[$e.key] // []) + $e.value)))' \
+      "$s" "$k" > "$tmp" 2>/dev/null; then
+    cat "$tmp" > "$s"; rm -f "$tmp"; return 0
+  fi
+  rm -f "$tmp"
+  for py in python3 python; do
+    command -v "$py" >/dev/null 2>&1 && "$py" -c 'import json' >/dev/null 2>&1 || continue
+    "$py" - "$s" "$k" <<'PY' && return 0
+import json, sys
+s_path, k_path = sys.argv[1], sys.argv[2]
+with open(s_path, encoding="utf-8-sig") as f:
+    s = json.load(f)
+with open(k_path, encoding="utf-8-sig") as f:
+    k = json.load(f)
+hooks = s.setdefault("hooks", {})
+for event, entries in k.get("hooks", {}).items():
+    hooks.setdefault(event, []).extend(entries)
+with open(s_path, "w", encoding="utf-8", newline="\n") as f:
+    json.dump(s, f, indent=2)
+    f.write("\n")
+PY
+  done
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+const fs = require("fs");
+const [s, k] = process.argv.slice(-2);
+const S = JSON.parse(fs.readFileSync(s, "utf8").replace(/^﻿/, ""));
+const K = JSON.parse(fs.readFileSync(k, "utf8").replace(/^﻿/, ""));
+S.hooks = S.hooks || {};
+for (const [e, v] of Object.entries(K.hooks || {})) S.hooks[e] = (S.hooks[e] || []).concat(v);
+fs.writeFileSync(s, JSON.stringify(S, null, 2) + "\n");
+' "$s" "$k" && return 0
+  fi
+  return 1
+}
+
+merge_settings() {
+  local s=.claude/settings.json k="tools/board-kit/common/claude-settings.json" g="tools/board-kit/common/claude-guard.json"
+  [ -f "$k" ] || { warn "missing $k"; return 0; }
+  mkdir -p .claude
+  if [ ! -f "$s" ]; then
+    strip_cr < "$k" > "$s"
+    say "created $s (Claude Code hooks: board at session start and on every prompt)"
+  elif grep -qF "$HOOK_MARK" "$s"; then
+    say "kept $s (board hooks already there)"
+  elif json_merge "$s" "$k"; then
+    say "merged the board hooks into your existing $s"
+  else
+    warn "could not merge hooks into $s automatically (needs jq, python or node, and valid JSON)."
+    warn "Add the \"hooks\" entries from $k and $g to it by hand."
+    return 0
+  fi
+  [ -f "$g" ] || { warn "missing $g"; return 0; }
+  if grep -qF "$GUARD_MARK" "$s"; then
+    say "kept $s (board guard hook already there)"
+  elif json_merge "$s" "$g"; then
+    say "added a hook to $s that stops agents closing the board issue"
+  else
+    warn "could not add the guard hook to $s; add the \"hooks\" entries from $g by hand."
+  fi
+}
+
+# Other paths that mean 'this repo already has one' for a file we would install at $1.
+install_alts() {
+  case "$1" in
+    .github/pull_request_template.md)
+      echo .github/PULL_REQUEST_TEMPLATE.md .github/PULL_REQUEST_TEMPLATE pull_request_template.md \
+        PULL_REQUEST_TEMPLATE.md docs/pull_request_template.md docs/PULL_REQUEST_TEMPLATE.md ;;
+    .github/CODEOWNERS) echo CODEOWNERS docs/CODEOWNERS ;;
+  esac
+}
+
+# True if install path $1 was named in --skip (by full path or file name).
+skipped() {
+  local s parts
+  IFS=',' read -ra parts <<< "$SKIP"
+  for s in "${parts[@]}"; do
+    s="${s#./}"
+    [ -n "$s" ] && { [ "$s" = "$1" ] || [ "$s" = "$(basename "$1")" ]; } && return 0
+  done
+  return 1
+}
+
+# Copy every file under each chosen preset's install/ folder to the same relative path, main preset first.
+# Never overwrites. When two presets ship the same path, the earlier one's file is kept.
+install_preset_files() {
+  local p base src rel alt skip added="|" owner
+  for p in $(presets_in "$PRESET_LIST"); do
+    base="$PRESETS/$p/install"
+    [ -d "$base" ] || continue
+    while IFS= read -r src; do
+      rel="${src#"$base"/}"
+      if skipped "$rel"; then say "skipped $rel ('$p' preset; --skip)"; continue; fi
+      case "$added" in
+        *"|$rel="*)
+          owner="${added#*|"$rel"=}"; owner="${owner%%|*}"
+          say "kept $rel from '$owner'; '$p' has its own version (merge them by hand if you want both)"
+          continue ;;
+      esac
+      skip=""
+      for alt in "$rel" $(install_alts "$rel"); do
+        if [ -e "$alt" ]; then say "kept existing $alt"; skip=1; break; fi
+      done
+      [ -n "$skip" ] && continue
+      mkdir -p "$(dirname "$rel")" && strip_cr < "$src" > "$rel" && say "added $rel ('$p' preset)" && added="$added$rel=$p|"
+    done < <(find "$base" -type f | sort)
+  done
+}
+
+mark_executable() {
+  chmod +x "$SCRIPT_DIR/board" 2>/dev/null
+  if git add --chmod=+x -- tools/board >/dev/null 2>&1; then
+    say "staged tools/board as executable (so macOS/Linux teammates can run it directly)"
+  fi
+}
+
+cmd_init() {
+  local preset_arg=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --preset) preset_arg="${2:-}"; shift 2 ;;
+      --preset=*) preset_arg="${1#--preset=}"; shift ;;
+      --skip) SKIP="${2:-}"; shift 2 ;;
+      --skip=*) SKIP="${1#--skip=}"; shift ;;
+      *) die "init: unknown arg $1 (use --preset <name>[,<name>] [--skip <file>[,<file>]])" ;;
+    esac
+  done
+  PRESET_LIST="$(choose_preset "$preset_arg")" || exit 1
+  PRESET="${PRESET_LIST%%,*}"
+  [ -n "$SKIP" ] || SKIP="$(setting BOARD_SKIP '')"
+  need_gh
+  gh auth status >/dev/null 2>&1 || die "gh is not logged in. Run: gh auth login"
+  cd "$ROOT" || die "cannot open $ROOT"
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$ROOT is not a git repo. Run: git init, add a GitHub remote, then rerun."
+  [ -z "$(git rev-parse --show-prefix 2>/dev/null)" ] \
+    || die "tools/ must sit at the repo root ($(git rev-parse --show-toplevel)). Move the tools/ folder there and rerun."
+
+  echo "Setting up handoffboard in $ROOT (preset: $PRESET_LIST)"
+  echo "Files (nothing that already exists is overwritten):"
+  setup_repo   # fail early, before any file is written, if there is no GitHub remote
+  normalize_kit
+  merge_conf
+  if [ -n "$SKIP" ] && [ "$(conf_get BOARD_SKIP)" != "$SKIP" ]; then
+    conf_set BOARD_SKIP "$SKIP"
+    say "recorded BOARD_SKIP=$SKIP in tools/board.conf (re-running init won't add those files back)"
+  fi
+  merge_gitattributes
+  merge_agents
+  merge_claude_md
+  merge_settings
+  install_preset_files
+  mark_executable
+
+  echo "GitHub:"
+  setup_repo
+  say "repo: $REPO"
+  if ensure_label; then say "label '$LABEL' ready"; else warn "could not create the '$LABEL' label (do you have write access?)"; fi
+
+  local conf_issue n="" src="" login
+  conf_issue="$(conf_get BOARD_ISSUE)"
+  case "$conf_issue" in
+    ''|auto) ;;
+    *[!0-9]*) die "BOARD_ISSUE in tools/board.conf must be a number, 'auto', or blank" ;;
+    *) [ "$(issue_state "$conf_issue")" = open ] && { n="$conf_issue"; src="from tools/board.conf"; } ;;
+  esac
+  if [ -z "$n" ]; then
+    n="$(find_board_issue)"
+    [ -n "$n" ] && src="existing issue labelled '$LABEL'"
+  fi
+  if [ -z "$n" ]; then
+    n="$(create_board_issue "$(setting BOARD_TITLE 'Message Board')")" || die "could not create the board issue in $REPO"
+    src="created"
+  fi
+  say "board issue: #$n ($src)  https://github.com/$REPO/issues/$n"
+  cache_issue "$n"
+  if pin_issue "$n"; then say "pinned #$n"; else warn "could not pin #$n (a repo can pin at most 3 issues). Pin it by hand on GitHub."; fi
+  if [ "$conf_issue" != auto ] && [ "$conf_issue" != "$n" ]; then
+    conf_set BOARD_ISSUE "$n"
+    say "wrote BOARD_ISSUE=$n to tools/board.conf"
+  fi
+  if login="$(me)"; then say "you are @$login"; fi
+
+  cat <<NEXT
+
+Done. Next:
+  1. Fill in the "FILL THIS IN" block in AGENTS.md (team, GitHub logins, who owns what).
+     Optional: set BOARD_TEAM in tools/board.conf to pin the list that 'tools/board team' prints.
+  2. Review with: git status
+     Then commit and push the board files (tools/, AGENTS.md, CLAUDE.md, .claude/, .github/, .gitattributes, docs/ if added).
+  3. Every teammate: gh auth login, then tools/board doctor
+     (Windows PowerShell or cmd: tools\\board.cmd doctor)
+NEXT
+}
+
+# ---------------------------------------------------------------- doctor
+
+# True if version $1 is older than $2 (both like 1.2.3; a leading v is ignored).
+ver_lt() {
+  awk -v a="${1#v}" -v b="${2#v}" 'BEGIN {
+    na = split(a, x, "."); nb = split(b, y, "."); n = (na > nb ? na : nb)
+    for (i = 1; i <= n; i++) { if ((x[i] + 0) < (y[i] + 0)) exit 0; if ((x[i] + 0) > (y[i] + 0)) exit 1 }
+    exit 1 }'
+}
+
+# Newest release tag of handoffboard on GitHub ('' if it can't be read or BOARD_UPDATE_CHECK=off).
+latest_release() {
+  case "$(setting BOARD_UPDATE_CHECK on)" in off|OFF|no|false) return 0 ;; esac
+  gh api "repos/$BOARD_UPSTREAM/releases/latest" --jq .tag_name 2>/dev/null | strip_cr | grep -E '^v?[0-9]+(\.[0-9]+)*$'
+}
+
+# JSON check for file $1: 0 valid, 1 invalid, 2 no checker available (jq, python or node).
+json_check() {
+  local py
+  if command -v jq >/dev/null 2>&1; then jq empty "$1" >/dev/null 2>&1 && return 0 || return 1; fi
+  for py in python3 python; do
+    command -v "$py" >/dev/null 2>&1 && "$py" -c 'import json' >/dev/null 2>&1 || continue
+    "$py" -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8-sig"))' "$1" >/dev/null 2>&1 && return 0 || return 1
+  done
+  if command -v node >/dev/null 2>&1; then
+    node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^﻿/, ""))' "$1" >/dev/null 2>&1 && return 0 || return 1
+  fi
+  return 2
+}
+
+# doctor [--fix]. --fix makes only safe, local repairs: the executable bit, the guard's saved board
+# number, and missing Claude Code hooks (merged into .claude/settings.json, never replacing anything).
+cmd_doctor() {
+  local fails=0 fix="" res tail st login cached latest p presets jc
+  case "${1:-}" in
+    --fix) fix=1 ;;
+    "") ;;
+    *) die "doctor: unknown arg $1 (use --fix)" ;;
+  esac
+  ok()   { echo "  ok    $*"; }
+  bad()  { echo "  FAIL  $*"; fails=$((fails + 1)); }
+  note() { echo "  warn  $*"; }
+
+  cd "$ROOT" || die "cannot open $ROOT"
+  # Read before anything resolves the board, because resolving refreshes it.
+  cached=""
+  [ -s "$STATE_DIR/issue" ] && cached="$(strip_cr < "$STATE_DIR/issue")"
+
+  if [ -n "$fix" ]; then
+    echo "Repairs"
+    chmod +x "$SCRIPT_DIR/board" 2>/dev/null
+    case "$(git ls-files -s -- tools/board 2>/dev/null)" in
+      100755*|"") ;;
+      *) git add --chmod=+x -- tools/board >/dev/null 2>&1 && say "staged tools/board as executable (commit it)" ;;
+    esac
+    if [ -f .claude/settings.json ] && ! json_check .claude/settings.json; then
+      say "left .claude/settings.json alone: it isn't valid JSON (or no jq, python or node to check it)"
+    else
+      merge_settings | grep -v '^  kept'
+    fi
+  fi
+
+  echo "Handoffboard check ($ROOT)"
+  ok "bash $BASH_VERSION"
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if [ -z "$(git rev-parse --show-prefix 2>/dev/null)" ]; then ok "tools/ is at the repo root"; else bad "tools/ is not at the repo root; move it to $(git rev-parse --show-toplevel)"; fi
+  else
+    bad "not a git repo (run git init and add a GitHub remote)"
+  fi
+
+  if ! command -v gh >/dev/null 2>&1; then
+    bad "gh not installed (https://cli.github.com)"
+  elif ! gh auth status >/dev/null 2>&1; then
+    ok "$(gh --version | head -n 1 | strip_cr)"
+    bad "gh not logged in (run: gh auth login)"
+  else
+    ok "$(gh --version | head -n 1 | strip_cr), logged in"
+    if login="$(me)"; then ok "you are @$login"; else bad "could not read your GitHub login"; fi
+    res="$(setup_issue 2>&1 >/dev/null && printf '@@OK %s|%s|%s' "$REPO" "$ISSUE" "$ISSUE_SRC")"
+    case "$res" in
+      *"@@OK "*)
+        tail="${res##*@@OK }"
+        REPO="${tail%%|*}"; tail="${tail#*|}"; ISSUE="${tail%%|*}"; ISSUE_SRC="${tail#*|}"
+        ok "repo $REPO"
+        ok "board issue #$ISSUE (from $ISSUE_SRC)"
+        st="$(gh issue view "$ISSUE" --repo "$REPO" --json state,isPinned --jq '"\(.state) \(.isPinned)"' 2>/dev/null | strip_cr)"
+        case "$st" in
+          "OPEN true") ok "issue #$ISSUE is open and pinned" ;;
+          "OPEN false") note "issue #$ISSUE is open but not pinned (pin it so humans find it)" ;;
+          CLOSED*) bad "issue #$ISSUE is closed (reopen it: gh issue reopen $ISSUE --repo $REPO; or run tools/board init)" ;;
+          *) bad "cannot read issue #$ISSUE" ;;
+        esac
+        # The guard hook only knows the board by this saved number. Resolving the board just refreshed it.
+        if [ "$cached" = "$ISSUE" ]; then
+          ok "guard's saved board number is #$ISSUE"
+        elif [ -z "$cached" ]; then
+          note "guard had no saved board number; saved #$ISSUE now (the session-start hook also saves it)"
+        else
+          note "guard's saved board number was #$cached, but the board is #$ISSUE (e.g. after a rotate); refreshed to #$ISSUE"
+        fi
+        ;;
+      *) bad "$(printf '%s' "$res" | head -n 1 | sed 's/^board: //')" ;;
+    esac
+    latest="$(latest_release)"
+    if [ -z "$latest" ]; then
+      ok "handoffboard $BOARD_VERSION (could not check for a newer release)"
+    elif ver_lt "$BOARD_VERSION" "$latest"; then
+      note "handoffboard $BOARD_VERSION is older than the latest release $latest. Upgrade: copy the new tools/ folder over this one (tools/board.conf is kept), then run tools/board init"
+    else
+      ok "handoffboard $BOARD_VERSION (latest release: $latest)"
+    fi
+  fi
+
+  # Rules: present, current, and one section per extra preset.
+  if [ -f AGENTS.md ] && grep -qF "$AGENTS_MARK" AGENTS.md; then
+    ok "AGENTS.md has the board rules"
+    if grep -qi 'never close the board' AGENTS.md; then
+      ok "AGENTS.md has the rule never to close the board issue"
+    else
+      note "AGENTS.md is from an older setup: it lacks the rule never to close the board issue. Copy the \"Never close the board issue\" bullet from tools/board-kit/presets/<preset>/AGENTS.md into section 1"
+    fi
+    presets="$(setting BOARD_PRESET '')"
+    for p in $(presets_in "$presets" | tail -n +2); do
+      if grep -qF "<!-- handoffboard:preset $p -->" AGENTS.md; then ok "AGENTS.md has the '$p' preset's section"
+      else note "BOARD_PRESET includes '$p' but AGENTS.md has no section for it (run tools/board init)"; fi
+    done
+  else
+    bad "AGENTS.md is missing the board rules (run tools/board init)"
+  fi
+  for p in $(presets_in "$(setting BOARD_PRESET '')"); do
+    valid_preset "$p" || note "BOARD_PRESET names '$p', but tools/board-kit/presets/$p is missing (init can't add its files)"
+  done
+  if [ -f CLAUDE.md ] && strip_cr < CLAUDE.md | grep -qE '^[[:space:]]*@AGENTS\.md'; then ok "CLAUDE.md imports AGENTS.md"; else note "CLAUDE.md does not import AGENTS.md (only matters for Claude Code)"; fi
+
+  # Claude Code settings: must parse, or Claude Code ignores every hook in it.
+  if [ ! -f .claude/settings.json ]; then
+    note "no .claude/settings.json, so no Claude Code hooks (only matters for Claude Code; run tools/board doctor --fix)"
+  else
+    json_check .claude/settings.json; jc=$?
+    case "$jc" in
+      0) ok ".claude/settings.json is valid JSON" ;;
+      1) bad ".claude/settings.json is not valid JSON, so Claude Code ignores its hooks. Fix the syntax by hand" ;;
+      *) note "can't check .claude/settings.json is valid JSON (needs jq, python or node)" ;;
+    esac
+    if grep -qF "$HOOK_MARK" .claude/settings.json && grep -qF 'tools/board\" hook prompt' .claude/settings.json; then
+      ok "Claude Code hooks installed (session start, every prompt)"
+    else
+      note "Claude Code board hooks missing (run tools/board doctor --fix)"
+    fi
+    if grep -qF "$GUARD_MARK" .claude/settings.json; then ok "guard hook installed (Claude Code can't close the board issue)"; else note "guard hook missing, so nothing stops an agent closing the board issue (run tools/board doctor --fix)"; fi
+  fi
+
+  if [ -f .gitattributes ] && grep -qF "$GA_MARK" .gitattributes; then
+    ok ".gitattributes keeps the script's line endings"
+  elif eol_rules_ok; then
+    ok ".gitattributes keeps the script's line endings (your own rules: tools/board LF, tools/board.cmd CRLF)"
+  else
+    bad ".gitattributes doesn't keep tools/board as LF and tools/board.cmd as CRLF; Windows checkouts may break the script (run tools/board init)"
+  fi
+  if [ -f "$CONF" ] && has_cr "$CONF"; then bad "tools/board.conf has Windows line endings (run tools/board init)"; fi
+  case "$(git ls-files -s -- tools/board 2>/dev/null)" in
+    "") note "tools/board is not in git yet (commit it)" ;;
+    100755*) ok "tools/board is tracked in git as executable" ;;
+    *) note "tools/board is tracked without the executable bit (run tools/board doctor --fix; until then use: bash tools/board)" ;;
+  esac
+  echo "  info  preset: $(setting BOARD_PRESET '(none)'), background wait: $(wait_mode), interval $(setting BOARD_INTERVAL 30)s"
+
+  if [ "$fails" -eq 0 ]; then echo "All good."; else echo "$fails problem(s) found."; exit 1; fi
+}
+
+# ---------------------------------------------------------------- rotate
+
+# Start a fresh board issue (per sprint or milestone) and retire the current one.
+cmd_rotate() {
+  local title="" summary="" old new body c roster
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --title) title="${2:-}"; shift 2 ;;
+      --summary) summary="${2:-}"; shift 2 ;;
+      *) die "rotate: unknown arg $1 (use --title \"...\" and --summary \"...\")" ;;
+    esac
+  done
+  setup_issue
+  old="$ISSUE"
+  [ -n "$title" ] || title="$(setting BOARD_TITLE 'Message Board') ($(date +%Y-%m-%d))"
+  ensure_label
+  new="$(create_board_issue "$title")" || die "could not create the new board issue"
+  gh api "repos/$REPO/issues/$new/comments" -f body="Board continues from #$old." >/dev/null 2>&1
+  roster="$(team_logins 2>/dev/null)"
+  body="Board moved to #$new. Re-arm your wait; tools/board now reads #$new."
+  [ -n "$roster" ] && body="$roster"$'\n\n'"$body"
+  [ -n "$summary" ] && body="$body"$'\n\n'"Summary of this board:"$'\n'"$summary"
+  gh api "repos/$REPO/issues/$old/comments" -f body="$body" >/dev/null 2>&1 || warn "could not post the move notice on #$old"
+  gh issue unpin "$old" --repo "$REPO" >/dev/null 2>&1
+  pin_issue "$new" || warn "could not pin #$new; pin it by hand"
+  cache_issue "$new"
+  gh issue close "$old" --repo "$REPO" --reason completed >/dev/null 2>&1 || warn "could not close #$old; close it by hand"
+  c="$(conf_get BOARD_ISSUE)"
+  case "$c" in
+    ''|auto) echo "Teammates follow automatically (BOARD_ISSUE=auto finds the newest open '$LABEL' issue)." ;;
+    *) conf_set BOARD_ISSUE "$new"; warn "tools/board.conf now says BOARD_ISSUE=$new. Commit and push it so teammates follow." ;;
+  esac
+  echo "New board: https://github.com/$REPO/issues/$new (old #$old closed)"
+}
+
+# ---------------------------------------------------------------- main
+
+usage() {
+  cat <<USAGE
+tools/board post <text>        post a comment (or pipe text on stdin); must start with [<human>'s <agent>]
+tools/board read [-n N]        show the last N posts (default 10)
+tools/board unread             show posts by others since your last check, then mark them read
+tools/board wait [--interval S] [--timeout S] [--mentions|--all]
+                               block until someone else posts (or, with --mentions, tags you by login);
+                               print it; exit 0 (124 on timeout)
+tools/board team               the teammates' @logins, to paste into a post meant for everyone
+tools/board whoami             your GitHub login
+tools/board where              which repo and issue the board is
+tools/board presets [--files]  list the presets (project, hackathon, research) and, with --files, what each adds
+tools/board init [--preset P[,P2]] [--skip FILE[,FILE]]
+                               one-time setup: merge the board into this repo, create and pin the issue.
+                               Several presets combine (main one first); --skip leaves out preset files
+tools/board doctor [--fix]     check that everything is set up for you; --fix makes the safe repairs
+                               (executable bit, guard's saved board number, missing Claude Code hooks)
+tools/board version            this script's version
+tools/board rotate [--title T] [--summary S]
+                               start a fresh board issue and close the current one
+tools/board config [KEY]       show the effective settings
+Settings: tools/board.conf (BOARD_PRESET, BOARD_ISSUE, BOARD_LABEL, BOARD_TITLE, BOARD_INTERVAL, BOARD_WAIT, BOARD_TEAM, BOARD_REQUIRE_LINKS, BOARD_REPO, BOARD_SKIP, BOARD_UPDATE_CHECK);
+an environment variable with the same name overrides it. Windows PowerShell/cmd: tools\\board.cmd <command>
+USAGE
+}
+
+case "${1:-help}" in
+  post)   shift; setup_issue; cmd_post "$@" ;;
+  read)   shift; setup_issue; cmd_read "$@" ;;
+  unread) shift; setup_issue; cmd_unread ;;
+  wait)   shift; setup_issue; cmd_wait "$@" ;;
+  whoami) need_gh; me || die "gh not logged in (run: gh auth login)" ;;
+  where)  setup_issue; cmd_where ;;
+  team)   shift; cmd_team ;;
+  presets) shift; print_presets "${1:-}" ;;
+  init)   shift; cmd_init "$@" ;;
+  doctor) shift; cmd_doctor "$@" ;;
+  version|--version) echo "handoffboard $BOARD_VERSION" ;;
+  rotate) shift; cmd_rotate "$@" ;;
+  config) shift; cmd_config "$@" ;;
+  hook)   shift; cmd_hook "$@" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 1 ;;
+esac

@@ -1,2 +1,8 @@
 # Generated / vendored - don't count in diff stats, hide in review
 jac/jaclang/vendor/** linguist-vendored
+# handoffboard: keep the board script runnable on Windows, macOS and Linux
+tools/board text eol=lf
+tools/board.conf text eol=lf
+tools/board-kit/** text eol=lf
+tools/BOARD.md text eol=lf
+tools/board.cmd text eol=crlf
