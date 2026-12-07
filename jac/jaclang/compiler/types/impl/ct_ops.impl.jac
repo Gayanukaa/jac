@@ -372,9 +372,15 @@ impl float_pow(v: float, w: float) -> CtValue {
     try {
         ix = math.pow(v, w);
     } except OverflowError {
+        if os.name == "nt" {
+            raise ct_exc("OverflowError", f"(34, {os.strerror(34)!r})");
+        }
         raise ct_exc("OverflowError", "(34, 'Numerical result out of range')");
     }
     if ix - ix != 0.0 {
+        if os.name == "nt" {
+            raise ct_exc("OverflowError", f"(34, {os.strerror(34)!r})");
+        }
         raise ct_exc("OverflowError", "(34, 'Numerical result out of range')");
     }
     return mk_float(-ix if negate else ix);

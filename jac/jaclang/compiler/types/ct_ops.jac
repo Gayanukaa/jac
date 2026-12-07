@@ -1,4 +1,5 @@
 import math;
+import os;
 
 glob CT_POW_BITS_LIMIT: int = 4000000,
      CT_SHIFT_LIMIT: int = 4000000,
