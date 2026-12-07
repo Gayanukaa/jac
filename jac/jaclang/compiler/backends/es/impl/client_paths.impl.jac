@@ -74,7 +74,11 @@ impl relative_js_specifier(
         if source_root
         else os.path.realpath(importer_path);
 
-    rel = os.path.relpath(target, os.path.dirname(importer) or '.');
+    try {
+        rel = os.path.relpath(target, os.path.dirname(importer) or '.');
+    } except ValueError {
+        return Path(target).as_uri();
+    }
     rel = rel.replace(os.sep, '/');
     if not rel.startswith('.') {
         rel = './' + rel;

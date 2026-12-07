@@ -1,4 +1,5 @@
 import os;
+import from pathlib { Path }
 
 def jac_js_path(path: str) -> str;
 
