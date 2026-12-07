@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$Binary = '',
-    [string[]]$Shells = @('powershell', 'pwsh')
+    [string[]]$Shells = @('powershell', 'pwsh'),
+    [int]$ServeMinutes = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -151,6 +152,17 @@ if (-not (Test-Path -LiteralPath $portFile)) {
 $port = (Get-Content -LiteralPath $portFile -Raw).Trim()
 $base = "http://127.0.0.1:$port"
 Write-Output "mirror: $base -> $mirror"
+
+if ($ServeMinutes -gt 0) {
+    # Serve only: a real install runs install.ps1 in a shell that sets these.
+    Write-Output "`$env:JAC_INSTALL_API_URL = '$base/api'"
+    Write-Output "`$env:JAC_INSTALL_DOWNLOAD_URL = '$base/download'"
+    Wait-Process -Id $server.Id -Timeout ($ServeMinutes * 60) -ErrorAction SilentlyContinue
+    Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+    Pop-Location
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    return
+}
 
 $saved = @{}
 $testKey = 'Software\jac-install-ps1-test-' + [guid]::NewGuid().ToString('N')
