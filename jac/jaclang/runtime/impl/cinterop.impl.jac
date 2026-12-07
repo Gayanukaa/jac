@@ -681,6 +681,9 @@ impl _system_library(desc: dict[str, any]) -> (str | None) {
     if len(names) != 1 {
         return None;
     }
+    if sys.platform == "win32" and names[0] in ("c", "m") {
+        return "ucrtbase.dll";
+    }
     return ctypes.util.find_library(names[0]);
 }
 
