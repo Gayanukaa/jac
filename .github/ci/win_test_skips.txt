@@ -18,6 +18,23 @@ tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows
 tests/compiler/test_iface_cache.jac normalizes os.path.relpath(dep) has no relative form when the cwd and %TEMP% are on different drives
 tests/compiler/test_iface_cache.jac empty mkdtemp() gives the 8.3 short %TEMP% path, but the test looks the dep up by its long realpath
 jaclang/compiler/tests/test_graph_fragment_equivalence.jac topology the %TEMP% fixture copy and jaclang sit on different drives, and the output mirrors one drive
+jaclang/compiler/tests/test_prim_equivalence.jac [tty its Python reference imports termios, which Windows lacks
+jaclang/compiler/tests/test_prim_equivalence.jac [platform native platform calls gnu_get_libc_version, which ucrtbase.dll lacks
+jaclang/compiler/tests/test_prim_equivalence.jac [gettext native gettext calls nl_langinfo, which ucrtbase.dll lacks
+jaclang/compiler/tests/test_prim_equivalence.jac shutil native shutil.which splits PATH on : and ignores PATHEXT, so it misses sh.EXE
+jaclang/compiler/tests/test_prim_equivalence_2.jac [time] its Python reference calls time.clock_gettime_ns, which Windows lacks
+jaclang/compiler/tests/test_prim_equivalence_2.jac [os.path native paths use / by design (win_floor.c getcwd, realpath); Python's use \
+jaclang/compiler/tests/test_prim_equivalence_2.jac [gzip Windows CPython 3.14 uses zlib-ng; its level 1 and 6 streams differ from zlib's
+jaclang/compiler/tests/test_prim_equivalence_2.jac [errno its Python reference reads errorcode[35], a Linux number Windows does not define
+jaclang/compiler/tests/test_prim_equivalence_2.jac [select its Python reference selects on a pipe; Windows select takes sockets only
+jaclang/compiler/tests/test_prim_equivalence_3.jac [fcntl its Python reference imports fcntl, which Windows lacks
+jaclang/compiler/tests/test_prim_equivalence_3.jac [glob native paths use / by design (win_floor.c getcwd, realpath); Python's use \
+jaclang/compiler/tests/test_prim_equivalence_3.jac bare native paths use / by design (win_floor.c getcwd, realpath); Python's use \
+jaclang/compiler/tests/test_prim_equivalence_4.jac [os] the fixture writes under /tmp, and native paths use / by design (win_floor.c getcwd, realpath); Python's use \
+jaclang/compiler/tests/test_prim_equivalence_4.jac [termios termios does not exist on Windows
+jaclang/compiler/tests/test_prim_equivalence_4.jac [stat its Python reference passes S_IMODE a mode wider than Windows' 16-bit mode_t
+jaclang/compiler/tests/test_prim_equivalence_4.jac [locale native locale calls nl_langinfo, which ucrtbase.dll lacks
+jaclang/compiler/tests/test_prim_equivalence_4.jac [datetime its Python reference calls fromtimestamp(-86401), which Windows rejects
 tests/runtimelib/test_db_lifecycle.jac * each child recompiles jaclang under its test's fresh JAC_CACHE_HOME; the 26 tests took 44 min locally, past the 900 s cap
 jaclang/scale/tests/microservices/test_stop_signal_scope.jac session the test calls os.killpg on a POSIX session leader; Windows has no process groups
 tests/runtimelib/test_pgwire.jac tried its unix-socket case needs socket.AF_UNIX, which Windows Python lacks; the windows server is TCP-only
@@ -42,6 +59,13 @@ tests/compiler/backends/native/test_native_loop_local_release.jac * imports the 
 tests/compiler/backends/native/test_native_tail_calls.jac * imports the POSIX-only resource module at module level
 tests/compiler/test_selfhost_rebuild.jac cold its child script imports the POSIX-only resource module
 tests/compiler/backends/native/test_native_gc.jac * every test measures RSS with /usr/bin/time
+tests/compiler/backends/native/test_native_glob_init_order.jac walk its units use synthetic /units/ paths; realpath makes a dep D:\units\..., so no unit matches
+tests/compiler/backends/native/test_native_glob_init_order.jac computes its units use synthetic /units/ paths; realpath makes a dep D:\units\..., so no unit matches
+tests/compiler/backends/native/test_native_signal_subprocess.jac * its fixtures import signal.alarm and SIGPIPE, which Windows CPython lacks
+tests/compiler/backends/native/test_native_os_path.jac isfile its fixture writes under /tmp and runs `mkdir -p` through os.system
+tests/compiler/backends/native/test_native_os_path.jac dirname it compares with os.path.dirname, which is ntpath on Windows; native matches posixpath
+tests/compiler/backends/native/test_lld_link.jac ssl.dll its COFF object comes from a jitdefault target machine, which is ELF on a Windows host
+tests/compiler/backends/native/test_shared_lib.jac opaque JITs PE glue in a bare MCJIT engine, which cannot bind __ucrt_ names or the setjmp asm
 tests/compiler/backends/native/test_native_struct_unpack_temp.jac * every test measures RSS with /usr/bin/time
 tests/compiler/backends/native/test_native_tuple_temp_release.jac * every test measures RSS with /usr/bin/time
 tests/compiler/backends/native/test_native_fstring_piece_release.jac slice measures RSS with /usr/bin/time
