@@ -3,4 +3,6 @@ tests/language/test_browse.jac --disable-gpu expects POSIX path text; str(Path("
 tests/runtimelib/test_pg_resilience.jac reaped the windows server is TCP-only, and PgStore._reap_dead_sessions never reaps over TCP
 tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
 tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows does not store
+tests/compiler/test_iface_cache.jac normalizes os.path.relpath(dep) has no relative form when the cwd and %TEMP% are on different drives
+tests/compiler/test_iface_cache.jac empty mkdtemp() gives the 8.3 short %TEMP% path, but the test looks the dep up by its long realpath
 jaclang/compiler/tests/test_graph_fragment_equivalence.jac topology the %TEMP% fixture copy and jaclang sit on different drives, and the output mirrors one drive
