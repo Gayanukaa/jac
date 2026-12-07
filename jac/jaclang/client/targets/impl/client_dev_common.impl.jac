@@ -1,7 +1,11 @@
 impl port_bind_error(port: int) -> Optional[str] {
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM);
     try {
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+        if os.name == "nt" {
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1);
+        } else {
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+        }
         s.bind(("0.0.0.0", port));
         return None;
     } except OSError as e {

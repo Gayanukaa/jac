@@ -16,7 +16,11 @@ impl bind_listener(
     while True {
         sock = socket.socket(family, socket.SOCK_STREAM);
         try {
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+            if os.name == "nt" {
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1);
+            } else {
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+            }
             if family == socket.AF_INET6 and hasattr(socket, 'IPV6_V6ONLY') {
                 sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0);
             }
@@ -55,7 +59,11 @@ impl find_available_port(
         }
         try {
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe {
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+                if os.name == "nt" {
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1);
+                } else {
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+                }
                 probe.bind(('0.0.0.0', candidate));
             }
             return candidate;
