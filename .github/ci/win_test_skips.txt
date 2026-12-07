@@ -53,6 +53,7 @@ tests/compiler/backends/native/test_native_bool_text.jac predicates reads a str 
 tests/compiler/backends/native/test_native_sorted_sources.jac materialize reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 tests/compiler/backends/native/test_native_exc_scalar_args.jac natively reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 tests/compiler/backends/native/test_native_fstring_conditional.jac ternary reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_enum_keyed_dict.jac * every test reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 jaclang/scale/tests/microservices/test_app_precompile.jac despite hands seal_runtime_closure the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac explicit hands sealable_sources the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac unchanged seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
