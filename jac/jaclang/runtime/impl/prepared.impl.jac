@@ -257,12 +257,16 @@ impl entry_alias(fullname: str) -> tuple[str, str] | None {
         if not fullname.startswith(prefix) {
             continue;
         }
+        drive = os.path.splitdrive(consumer.root)[0].lower();
         for provider in _applications.values() {
             if provider is consumer {
                 continue;
             }
             origin = provider.origins.get(provider.entry, '');
             source = os.path.join(consumer.root, origin) if origin else provider.entry;
+            if os.path.splitdrive(source)[0].lower() != drive {
+                continue;
+            }
             local_name = qualified_module(source, consumer);
             if fullname == local_name {
                 ensure_namespace(provider);
