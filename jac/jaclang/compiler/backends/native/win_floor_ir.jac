@@ -128,7 +128,7 @@ define dso_local i32 @printf(ptr noundef %0, ...) local_unnamed_addr #0 {
   call void @llvm.va_start.p0(ptr nonnull %2)
   %3 = load ptr, ptr %2, align 8
   %4 = load ptr, ptr @stdout, align 8
-  %5 = call i32 @__stdio_common_vfprintf(i64 noundef 0, ptr noundef %4, ptr noundef %0, ptr noundef null, ptr noundef %3) #10
+  %5 = call i32 @__stdio_common_vfprintf(i64 noundef 32, ptr noundef %4, ptr noundef %0, ptr noundef null, ptr noundef %3) #10
   call void @llvm.va_end.p0(ptr nonnull %2)
   call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %2) #11
   ret i32 %5
@@ -145,14 +145,14 @@ define dso_local i32 @fprintf(ptr noundef %0, ptr noundef %1, ...) local_unnamed
   call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %3) #11
   call void @llvm.va_start.p0(ptr nonnull %3)
   %4 = load ptr, ptr %3, align 8
-  %5 = call i32 @__stdio_common_vfprintf(i64 noundef 0, ptr noundef %0, ptr noundef %1, ptr noundef null, ptr noundef %4) #10
+  %5 = call i32 @__stdio_common_vfprintf(i64 noundef 32, ptr noundef %0, ptr noundef %1, ptr noundef null, ptr noundef %4) #10
   call void @llvm.va_end.p0(ptr nonnull %3)
   call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %3) #11
   ret i32 %5
 }
 
 define dso_local range(i32 -1, -2147483648) i32 @vsnprintf(ptr noundef %0, i64 noundef %1, ptr noundef %2, ptr noundef %3) local_unnamed_addr #0 {
-  %5 = tail call i32 @__stdio_common_vsprintf(i64 noundef 2, ptr noundef %0, i64 noundef %1, ptr noundef %2, ptr noundef null, ptr noundef %3) #10
+  %5 = tail call i32 @__stdio_common_vsprintf(i64 noundef 34, ptr noundef %0, i64 noundef %1, ptr noundef %2, ptr noundef null, ptr noundef %3) #10
   %6 = tail call i32 @llvm.smax.i32(i32 %5, i32 -1)
   ret i32 %6
 }
@@ -164,7 +164,7 @@ define dso_local range(i32 -1, -2147483648) i32 @snprintf(ptr noundef %0, i64 no
   call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %4) #11
   call void @llvm.va_start.p0(ptr nonnull %4)
   %5 = load ptr, ptr %4, align 8
-  %6 = call i32 @__stdio_common_vsprintf(i64 noundef 2, ptr noundef %0, i64 noundef %1, ptr noundef %2, ptr noundef null, ptr noundef %5) #10
+  %6 = call i32 @__stdio_common_vsprintf(i64 noundef 34, ptr noundef %0, i64 noundef %1, ptr noundef %2, ptr noundef null, ptr noundef %5) #10
   %7 = call range(i32 -1, -2147483648) i32 @llvm.smax.i32(i32 %6, i32 -1)
   call void @llvm.va_end.p0(ptr nonnull %4)
   call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %4) #11
@@ -176,7 +176,7 @@ define dso_local range(i32 -1, -2147483648) i32 @sprintf(ptr noundef %0, ptr nou
   call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %3) #11
   call void @llvm.va_start.p0(ptr nonnull %3)
   %4 = load ptr, ptr %3, align 8
-  %5 = call i32 @__stdio_common_vsprintf(i64 noundef 2, ptr noundef %0, i64 noundef -1, ptr noundef %1, ptr noundef null, ptr noundef %4) #10
+  %5 = call i32 @__stdio_common_vsprintf(i64 noundef 34, ptr noundef %0, i64 noundef -1, ptr noundef %1, ptr noundef null, ptr noundef %4) #10
   %6 = call range(i32 -1, -2147483648) i32 @llvm.smax.i32(i32 %5, i32 -1)
   call void @llvm.va_end.p0(ptr nonnull %3)
   call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %3) #11

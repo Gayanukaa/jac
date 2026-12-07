@@ -197,11 +197,13 @@ void *stderr;
 
 /* C99 snprintf truncation: return the length the text needed. */
 #define PRINTF_STANDARD_SNPRINTF 2
+/* IEEE ties-to-even for exact halves, as glibc; without it 0.125 -> "0.13". */
+#define PRINTF_STANDARD_ROUNDING 32
 
 int printf(const char *format, ...) {
     va_list args;
     va_start(args, format);
-    int n = __stdio_common_vfprintf(0, stdout, format, NULL, args);
+    int n = __stdio_common_vfprintf(PRINTF_STANDARD_ROUNDING, stdout, format, NULL, args);
     va_end(args);
     return n;
 }
@@ -209,13 +211,14 @@ int printf(const char *format, ...) {
 int fprintf(void *stream, const char *format, ...) {
     va_list args;
     va_start(args, format);
-    int n = __stdio_common_vfprintf(0, stream, format, NULL, args);
+    int n = __stdio_common_vfprintf(PRINTF_STANDARD_ROUNDING, stream, format, NULL, args);
     va_end(args);
     return n;
 }
 
 int vsnprintf(char *buffer, size_t size, const char *format, va_list args) {
-    int n = __stdio_common_vsprintf(PRINTF_STANDARD_SNPRINTF, buffer, size, format, NULL, args);
+    u64 options = PRINTF_STANDARD_SNPRINTF | PRINTF_STANDARD_ROUNDING;
+    int n = __stdio_common_vsprintf(options, buffer, size, format, NULL, args);
     return n < 0 ? -1 : n;
 }
 
