@@ -717,6 +717,13 @@ jobs:
       - name: Pin the runtime cache
         run: echo "XDG_CACHE_HOME=$(cygpath -w "$RUNNER_TEMP/.cache")" >> "$GITHUB_ENV"
 
+      # TEMP is RUNNER~1 on C:; tests expect a canonical temp, as /tmp on Linux.
+      - name: Give the tests a temp dir without 8.3 names
+        run: |
+          mkdir -p "$RUNNER_TEMP/tmp"
+          t="$(cygpath -w "$RUNNER_TEMP/tmp")"
+          printf 'TEMP=%s\nTMP=%s\n' "$t" "$t" >> "$GITHUB_ENV"
+
       # Compiles the compiler and the stub catalog once, not once per file.
       - name: Put jac on PATH and warm the dev compiler
         working-directory: jac
