@@ -146,3 +146,5 @@ jaclang/scale/tests/deploy/test_dry_run_purity.jac match ships zig-out/bin/jac a
 jaclang/scale/tests/deploy/test_dry_run_purity.jac mismatched ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
 jaclang/scale/tests/deploy/test_dry_run_purity.jac publishing ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
 jaclang/scale/tests/deploy/test_dry_run_purity.jac record ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
+tests/langserve/test_server.jac test_missing_mod_warning expects the POSIX text fixtures/md_path.jac; the reported path has \ separators on Windows
+tests/langserve/test_server.jac test_stub_impl_hover_and_goto_def checks a file path is a substring of a file URI, which only holds for POSIX paths

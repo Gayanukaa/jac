@@ -38,7 +38,7 @@ impl to_fs_path(uri: str) -> Optional[str] {
         if netloc and path and scheme == "file" {
             value = f"//{netloc}{path}";
         } elif RE_DRIVE_LETTER_PATH.`match(path) {
-            value = path[1].lower() + path[2:];
+            value = (path[1].upper() if IS_WIN else path[1].lower()) + path[2:];
         } else {
             value = path;
         }
