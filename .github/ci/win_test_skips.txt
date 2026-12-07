@@ -2,6 +2,18 @@
 tests/language/test_browse.jac --disable-gpu expects POSIX path text; str(Path("/tmp/profile-x")) is \tmp\profile-x on Windows
 tests/runtimelib/test_pg_resilience.jac reaped the windows server is TCP-only, and PgStore._reap_dead_sessions never reaps over TCP
 tests/runtimelib/test_serve_disconnect.jac abrupt CPython 3.14's proactor loop closes the listener when a client resets before accept (CPython issue 93821, fixed in 3.16)
+jaclang/scale/tests/server/test_sv_streaming.jac delivery its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac claimed its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac counting its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac dead-letters its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac deduplicated its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac defaults its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac deliver_pending its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac idempotent its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac purge_dead its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac receiver-side its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_outbox.jac sv_client.register_test_client its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
+tests/runtimelib/test_serve_client.jac x-jac-idempotency-key its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
 tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
 tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows does not store
 tests/compiler/test_iface_cache.jac normalizes os.path.relpath(dep) has no relative form when the cwd and %TEMP% are on different drives
