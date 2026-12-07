@@ -2518,12 +2518,33 @@ define dso_local noundef i32 @__jac_sleep_ns(i64 noundef %0) local_unnamed_addr 
   ret i32 0
 }
 
-define dso_local i64 @__jac_malloc_size(ptr noundef %0) local_unnamed_addr #0 {
-  %2 = tail call i64 @_msize(ptr noundef %0) #10
-  ret i64 %2
+define dso_local i64 @malloc_usable_size(ptr noundef %0) local_unnamed_addr #0 {
+  %2 = icmp eq ptr %0, null
+  br i1 %2, label %5, label %3
+
+3:                                                ; preds = %1
+  %4 = tail call i64 @_msize(ptr noundef nonnull %0) #10
+  br label %5
+
+5:                                                ; preds = %1, %3
+  %6 = phi i64 [ %4, %3 ], [ 0, %1 ]
+  ret i64 %6
 }
 
 declare dso_local i64 @_msize(ptr noundef) local_unnamed_addr #1
+
+define dso_local i64 @__jac_malloc_size(ptr noundef %0) local_unnamed_addr #0 {
+  %2 = icmp eq ptr %0, null
+  br i1 %2, label %5, label %3
+
+3:                                                ; preds = %1
+  %4 = tail call i64 @_msize(ptr noundef nonnull %0) #10
+  br label %5
+
+5:                                                ; preds = %1, %3
+  %6 = phi i64 [ %4, %3 ], [ 0, %1 ]
+  ret i64 %6
+}
 
 define dso_local noundef double @__jac_fmadd(double noundef %0, double noundef %1, double noundef %2) local_unnamed_addr #4 {
   %4 = fmul double %0, %1

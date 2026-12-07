@@ -1,5 +1,5 @@
-"""The Windows floor defines the POSIX names ucrtbase.dll and kernel32.dll lack:
-pread for the launcher stub, chmod, utime, link and symlink for tar, sched_yield for re."""
+"""The Windows floor defines the POSIX names ucrtbase.dll and kernel32.dll lack: pread
+(launcher), chmod, utime, link, symlink (tar), sched_yield (re), malloc_usable_size."""
 import re;
 import from jaclang.compiler.backends.native.win_floor { win_import_dll }
 import from jaclang.compiler.backends.native.win_floor_ir {
@@ -13,7 +13,8 @@ glob POSIX_NAMES: list[str] = [
          "utime",
          "link",
          "symlink",
-         "sched_yield"
+         "sched_yield",
+         "malloc_usable_size"
      ];
 
 test "the floor IR defines each POSIX name the runtime imports" {

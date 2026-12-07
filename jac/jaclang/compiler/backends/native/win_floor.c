@@ -970,7 +970,10 @@ int __jac_sleep_ns(i64 ns) {
     return 0;
 }
 
-size_t __jac_malloc_size(void *p) { return _msize(p); }
+/* glibc gives 0 for NULL; the UCRT's _msize(NULL) ends the process. */
+size_t malloc_usable_size(void *p) { return p ? _msize(p) : 0; }
+
+size_t __jac_malloc_size(void *p) { return malloc_usable_size(p); }
 
 #pragma STDC FP_CONTRACT OFF
 double __jac_fmadd(double a, double b, double c) { return a * b + c; }
