@@ -155,6 +155,8 @@ def _fix_dependencies(paths: list[str], dry_run: bool) -> int;
 
 def _report_invalid_manifest(paths: list[str]) -> bool;
 
+def _display_path(path: str) -> str;
+
 impl fix(
     target: str, paths: list[str], dry_run: bool = False, strip_only: bool = False
 ) -> int {
@@ -1165,7 +1167,7 @@ impl _access_plan(proj_root: str) -> tuple[list[AccessRewrite], list[str]] {
                 }
                 priv_seen.add(pkey);
                 notes.append(
-                    f"{os.path.relpath(path)}:{pdecl.name_spec.loc.first_line}: "
+                    f"{_display_path(path)}:{pdecl.name_spec.loc.first_line}: "
                     f":priv {pname} was served (authenticated) before; it is now private. "
                     "Change it to :protect if it was meant to be an endpoint (left unchanged)."
                 );
@@ -1293,7 +1295,7 @@ impl _fix_access(paths: list[str], dry_run: bool) -> int {
     for (path, rws) in sorted(by_file.items()) {
         for rw in sorted(rws, key=lambda (r: AccessRewrite) { r.line; }) {
             console.print(
-                f"  {os.path.relpath(path)}:{rw.line}  {rw.kind} {rw.name}  ({rw.reason})"
+                f"  {_display_path(path)}:{rw.line}  {rw.kind} {rw.name}  ({rw.reason})"
             );
         }
     }
@@ -1380,4 +1382,12 @@ impl _report_invalid_manifest(paths: list[str]) -> bool {
         }
     }
     return False;
+}
+
+impl _display_path(path: str) -> str {
+    try {
+        return os.path.relpath(path);
+    } except ValueError {
+        return path;
+    }
 }
