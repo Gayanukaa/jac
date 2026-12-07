@@ -48,7 +48,7 @@ obj Cluster {
 serves its own embedded jaclang snapshot to child processes."""
 def _write_jac_toml(directory: str, name: str) {
     import jaclang;
-    src = str(Path(jaclang.__file__).parent.parent);
+    src = Path(jaclang.__file__).parent.parent.as_posix();
     Path(os.path.join(directory, "jac.toml")).write_text(
         f"[project]\nname = \"{name}\"\n\n[dev]\njaclang_source = \"{src}\"\n"
     );

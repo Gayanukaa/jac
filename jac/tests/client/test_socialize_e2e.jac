@@ -134,7 +134,7 @@ def _setup_site_project(temp_dir: any) -> tuple[any, ...] {
     with open(toml_path, "w") as f {
         f.write(
             toml_body.replace(
-                'jaclang_source = "../.."', f'jaclang_source = "{_jac_root()}"'
+                'jaclang_source = "../.."', f"jaclang_source = '{_jac_root()}'"
             )
         );
     }

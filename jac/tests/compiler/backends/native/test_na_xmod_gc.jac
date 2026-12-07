@@ -62,7 +62,7 @@ test "host-path multi-module gc none build passes assert-no-rc" {
         src_root = os.path.dirname(os.path.dirname(os.path.abspath(jaclang.__file__)));
         with open(os.path.join(tmp, "jac.toml"), "w") as f {
             f.write("[project]\nname = \"xmodgc\"\n\n[memory]\nprofile = \"nogc\"\n\n");
-            f.write(f"[dev]\njaclang_source = \"{src_root}\"\n");
+            f.write(f"[dev]\njaclang_source = '{src_root}'\n");
         }
         out_bin = os.path.join(tmp, "xmod.bin");
         comp = subprocess.run(

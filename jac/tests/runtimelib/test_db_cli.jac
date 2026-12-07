@@ -47,7 +47,7 @@ def _jac(
 otherwise serve their embedded jaclang snapshot for CLI dispatch)."""
 def _seed_project(tmpdir: str, name: str) {
     import jaclang;
-    src = str(Path(jaclang.__file__).parent.parent);
+    src = Path(jaclang.__file__).parent.parent.as_posix();
     (Path(tmpdir) / "jac.toml").write_text(
         f'[project]\nname = "{name}"\n\n[dev]\njaclang_source = "{src}"\n'
     );
@@ -57,7 +57,7 @@ def _seed_project(tmpdir: str, name: str) {
 """An unnamed project uses the default application persistence namespace."""
 def _seed_unnamed_project(tmpdir: str) {
     import jaclang;
-    src = str(Path(jaclang.__file__).parent.parent);
+    src = Path(jaclang.__file__).parent.parent.as_posix();
     (Path(tmpdir) / "jac.toml").write_text(f'[dev]\njaclang_source = "{src}"\n');
 }
 

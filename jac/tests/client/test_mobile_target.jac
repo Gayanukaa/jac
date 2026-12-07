@@ -2219,7 +2219,7 @@ test "resolve_rn_project_dir honors project_dir config override" {
             "[project]\nname = \"test\"\nversion = \"1.0\"\n"
             "entry-point = \"main\"\n\n"
             "[client.react_native]\n"
-            f'project_dir = "{abs_path}"\n'
+            f"project_dir = '{abs_path}'\n"
         );
         (project_dir / "jac.toml").write_text(toml_abs, encoding="utf-8");
         abs_dir = resolve_rn_project_dir(project_dir);
