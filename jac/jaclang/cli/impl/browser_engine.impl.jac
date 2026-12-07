@@ -194,7 +194,10 @@ impl _find_chrome -> str {
         return env;
     }
     if os.name == "nt" {
-        return _find_chrome_windows();
+        found = _find_chrome_windows();
+        if found {
+            return found;
+        }
     }
     import from shutil { which }
     for name in [
@@ -267,7 +270,7 @@ impl _find_chrome -> str {
     );
 }
 
-impl _find_chrome_windows -> str {
+impl _find_chrome_windows -> str | None {
     import from shutil { which }
     for name in ["chrome", "chromium"] {
         path = which(name);
@@ -317,11 +320,7 @@ impl _find_chrome_windows -> str {
             }
         }
     }
-    searched = ", ".join(str(pw) for pw in pw_dirs);
-    raise FileNotFoundError(
-        f"no Chrome/Chromium found; searched Playwright directories: {searched}; "
-            + "set JACBROWSER_CHROME"
-    );
+    return None;
 }
 
 impl _state_path(session: str) -> Path {

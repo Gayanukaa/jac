@@ -22,17 +22,9 @@ test "a windowless child counts as alive until it exits" {
     assert not _pid_alive(child.pid);
 }
 
-test "windows takes an installed chrome, else the newest playwright chromium" {
+test "windows takes an installed chrome, else the newest playwright chromium, else none" {
     base = Path(tempfile.mkdtemp(prefix="jac-winchrome-"));
     pw = base / "ms-playwright";
-    for rel in [
-        "chromium-1169/chrome-win/chrome.exe",
-        "chromium-1255/chrome-win64/chrome.exe",
-        "chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe"
-    ] {
-        (pw / rel).parent.mkdir(parents=True);
-        (pw / rel).touch();
-    }
     env = {
         "PATH": str(base),
         "PROGRAMFILES": str(base / "pf"),
@@ -41,6 +33,15 @@ test "windows takes an installed chrome, else the newest playwright chromium" {
     };
     with patch.dict(os.environ, env) {
         os.environ.pop("PLAYWRIGHT_BROWSERS_PATH", None);
+        assert _find_chrome_windows() is None;
+        for rel in [
+            "chromium-1169/chrome-win/chrome.exe",
+            "chromium-1255/chrome-win64/chrome.exe",
+            "chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe"
+        ] {
+            (pw / rel).parent.mkdir(parents=True);
+            (pw / rel).touch();
+        }
         newest = pw / "chromium-1255/chrome-win64/chrome.exe";
         assert _find_chrome_windows() == str(newest);
         chrome = base / "pf/Google/Chrome/Application/chrome.exe";

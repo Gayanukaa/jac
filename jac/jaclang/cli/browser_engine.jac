@@ -114,7 +114,7 @@ obj CDP {
 
 def get_cache_dir -> Path;
 def _find_chrome -> str;
-def _find_chrome_windows -> str;
+def _find_chrome_windows -> str | None;
 def _state_path(session: str) -> Path;
 def _refs_path(session: str) -> Path;
 def _pid_alive(pid: int) -> bool;
