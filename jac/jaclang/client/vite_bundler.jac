@@ -15,6 +15,7 @@ glob logger = logging.getLogger(__name__),
      VITE_URL_PATTERNS = ['localhost', 'Local:', 'Network:'],
      CONFIG_META_KEYS = frozenset({'extension'}),
      CLIENT_EVENT_PREFIX = '@@jac-client-event ',
+     WINDOWS_ROLLUP = 'npm:@rollup/wasm-node@^4.34.9',
      DEV_PROXY_PREFIXES: list[str] = [
          '/api',
          '/walker',

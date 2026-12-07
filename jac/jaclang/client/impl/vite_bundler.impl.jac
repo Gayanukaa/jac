@@ -98,6 +98,11 @@ impl ViteBundler.create_package_json(
             package_data[key] = value;
         }
     }
+    if os.name == "nt" {
+        overrides = dict(package_data.get('overrides') or {});
+        overrides.setdefault('rollup', WINDOWS_ROLLUP);
+        package_data['overrides'] = overrides;
+    }
     with package_json_path.open('w', encoding='utf-8') as f {
         json.dump(package_data, f, indent=2);
     }
