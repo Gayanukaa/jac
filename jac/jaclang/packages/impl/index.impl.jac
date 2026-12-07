@@ -121,12 +121,18 @@ impl _github_tree(repo: str, branch: str) -> list[str] {
 }
 
 impl _is_local(url: str) -> bool {
+    if os.path.splitdrive(url)[0] {
+        return True;
+    }
     scheme = urlsplit(url).scheme;
     return scheme in ("", "file");
 }
 
 impl _local_path(url: str) -> Path {
     parts = urlsplit(url);
+    if parts.scheme == "file" and os.name == "nt" {
+        return Path.from_uri(url);
+    }
     return Path(parts.path if parts.scheme == "file" else url);
 }
 
