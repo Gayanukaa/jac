@@ -233,7 +233,7 @@ impl scaffold_app(
     new_text = "\n".join(lines);
     new_doc = tomllib.loads(new_text);
     parse_apps(new_doc.get("project", {}), new_doc.get("apps", {}));
-    toml_path.write_text(new_text, encoding="utf-8");
+    toml_path.write_text(new_text, encoding="utf-8", newline="\n");
 
     created: list[str] = [];
     app_dir = root_path / app_path;
@@ -247,7 +247,9 @@ impl scaffold_app(
         if content.startswith("base64:") {
             full.write_bytes(base64.b64decode(content[7:]));
         } else {
-            full.write_text(content.replace("{{name}}", name), encoding="utf-8");
+            full.write_text(
+                content.replace("{{name}}", name), encoding="utf-8", newline="\n"
+            );
         }
         created.append(str(full));
     }

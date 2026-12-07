@@ -495,14 +495,18 @@ impl lint(
                         os.makedirs(
                             os.path.dirname(float_target) or ".", exist_ok=True
                         );
-                        with open(float_target, 'w', encoding='utf-8') as f {
+                        with open(
+                            float_target, 'w', encoding='utf-8', newline='\n'
+                        ) as f {
                             f.write(float_prog.mod.main.gen.jac);
                         }
                     }
                     changed = formatted_code != original_code;
                     if changed {
                         backups[str(path_obj)] = _snapshot_file(str(path_obj));
-                        with open(str(path_obj), 'w', encoding='utf-8') as f {
+                        with open(
+                            str(path_obj), 'w', encoding='utf-8', newline='\n'
+                        ) as f {
                             f.write(formatted_code);
                         }
                     }
@@ -547,7 +551,7 @@ impl lint(
                 }
                 if home and annex_formatted {
                     os.makedirs(os.path.dirname(home), exist_ok=True);
-                    with open(home, 'w', encoding='utf-8') as f {
+                    with open(home, 'w', encoding='utf-8', newline='\n') as f {
                         f.write(annex_formatted);
                     }
                     failure = _remove_or_restore([annex_path], {home: None});
@@ -557,7 +561,7 @@ impl lint(
                         unfixable_count += 1;
                     }
                 } elif (annex_formatted and annex_formatted != annex_original) {
-                    with open(annex_path, 'w', encoding='utf-8') as f {
+                    with open(annex_path, 'w', encoding='utf-8', newline='\n') as f {
                         f.write(annex_formatted);
                     }
                 }
@@ -1085,7 +1089,9 @@ impl format(
                                     os.path.dirname(out_path) or ".", exist_ok=True
                                 );
                             }
-                            with open(out_path, 'w', encoding='utf-8') as f {
+                            with open(
+                                out_path, 'w', encoding='utf-8', newline='\n'
+                            ) as f {
                                 f.write(code);
                             }
                         }

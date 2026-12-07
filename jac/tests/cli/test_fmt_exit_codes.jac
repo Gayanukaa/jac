@@ -81,7 +81,8 @@ test "plain fmt exits 0 after rewriting an unformatted file" {
         f.write_text(NEEDS_FMT);
         reset_state();
         ret = fmt_cmd([str(f)]);
-        rewritten = f.read_text();
+        # Bytes, so a CRLF write on Windows is not hidden by newline translation.
+        rewritten = f.read_bytes().decode("utf-8");
     } finally {
         os.chdir(old);
         shutil.rmtree(repo, ignore_errors=True);

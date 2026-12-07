@@ -502,7 +502,7 @@ impl JacConfig._write_toml_text(text: str) -> None {
             style="muted"
         );
     }
-    with open(self.toml_path, "w") as f {
+    with open(self.toml_path, "w", newline="\n") as f {
         f.write(text);
     }
 }
