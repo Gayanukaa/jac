@@ -10015,7 +10015,7 @@ graph import compiler.backends.native {
     ]
     win_floor --> [
         link_glue.link_glue_ir { win_floor_ir },
-        link_plan.jit_engine { win_import_dll, win_import_name },
+        link_plan.jit_engine { WIN_CRT_LIBRARIES, win_import_dll, win_import_name },
         link_plan.link_artifact { WIN_CRT_DLL },
     ]
     win_floor_ir ++> [

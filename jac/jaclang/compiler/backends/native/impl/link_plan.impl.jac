@@ -1620,6 +1620,7 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
         c_name = symbol;
         if sys.platform == "win32" {
             import from jaclang.compiler.backends.native.win_floor {
+                WIN_CRT_LIBRARIES,
                 win_import_dll,
                 win_import_name
             }
@@ -1645,7 +1646,15 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
             if sys.platform == "win32" and declared is None {
                 continue;
             }
-            raise LinkPlanError(f"C symbol '{symbol}' not found in '{lib_path}'");
+            address = None;
+            if sys.platform == "win32"
+                and declared
+                and os.path.basename(declared).lower() in WIN_CRT_LIBRARIES {
+                address = llvm.address_of_symbol(symbol);
+            }
+            if not address {
+                raise LinkPlanError(f"C symbol '{symbol}' not found in '{lib_path}'");
+            }
         }
         if address is None {
             raise LinkPlanError(
