@@ -246,13 +246,10 @@ impl sealable_sources(package_dir: str, app: str = "") -> list[str] {
             result = candidates;
         } else {
             workspace = workspace_for_path(os.path.join(package_dir, '__init__.jac'));
-            entry_paths = {a.real_entry for a in workspace.apps.values()}
-                if workspace
-                else set();
             skipped = [
                 p
                 for p in candidates
-                if os.path.realpath(p) not in entry_paths
+                if (workspace is None or workspace.app_for_path(p) is None)
                     and spaces_are_client_only(facts[os.path.abspath(p)])
             ];
             result = [

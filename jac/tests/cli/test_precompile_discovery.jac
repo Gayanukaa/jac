@@ -67,6 +67,24 @@ test "an app's client-only entry is sealed while its client modules are not" {
     }
 }
 
+test "a project without [apps] seals its client-only entry but not its client modules" {
+    with TemporaryDirectory() as td {
+        base = Path(td).resolve();
+        (base / 'jac.toml').write_text(
+            '[project]\nname = "client_entry"\nkind = "web-app"\nentry-point = "main"\n'
+        );
+        (base / 'main.jac').write_text(
+            'import from .page { Page }\ndef:pub app -> JsxElement {\n    <Page/>\n}\n'
+        );
+        (base / 'page.jac').write_text(
+            'def:pub Page -> JsxElement {\n    <div>sealed</div>\n}\n'
+        );
+        sources = {Path(p).name for p in sealable_sources(str(base))};
+        assert 'main.jac' in sources , sources;
+        assert 'page.jac' not in sources , sources;
+    }
+}
+
 test "discovery on a prepared stage reads the prepare's records instead of compiling" {
     with TemporaryDirectory() as td {
         base = Path(td).resolve();
