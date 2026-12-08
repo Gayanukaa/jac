@@ -312,6 +312,93 @@ declare dso_local i64 @strlen(ptr noundef) local_unnamed_addr #1
 
 declare dso_local ptr @__ucrt_fopen(ptr noundef, ptr noundef) local_unnamed_addr #1
 
+define dso_local range(i64 1, 0) i64 @getdelim(ptr noundef captures(address_is_null) %0, ptr noundef captures(address_is_null) %1, i32 noundef %2, ptr noundef %3) local_unnamed_addr #0 {
+  %5 = icmp ne ptr %0, null
+  %6 = icmp ne ptr %1, null
+  %7 = and i1 %5, %6
+  %8 = icmp ne ptr %3, null
+  %9 = and i1 %7, %8
+  br i1 %9, label %12, label %10
+
+10:                                               ; preds = %4
+  %11 = tail call ptr @_errno() #10
+  store i32 22, ptr %11, align 4
+  br label %47
+
+12:                                               ; preds = %4
+  tail call void @_lock_file(ptr noundef nonnull %3) #10
+  %13 = and i32 %2, 255
+  br label %14
+
+14:                                               ; preds = %35, %12
+  %15 = phi i64 [ 0, %12 ], [ %38, %35 ]
+  %16 = tail call i32 @_getc_nolock(ptr noundef nonnull %3) #10
+  %17 = icmp eq i32 %16, -1
+  br i1 %17, label %41, label %18
+
+18:                                               ; preds = %14
+  %19 = load ptr, ptr %0, align 8
+  %20 = icmp eq ptr %19, null
+  %21 = load i64, ptr %1, align 8
+  %22 = add i64 %15, 2
+  %23 = icmp ugt i64 %22, %21
+  %24 = select i1 %20, i1 true, i1 %23
+  br i1 %24, label %25, label %35
+
+25:                                               ; preds = %18
+  %26 = icmp ult i64 %21, 128
+  %27 = shl i64 %21, 1
+  %28 = select i1 %26, i64 128, i64 %27
+  %29 = tail call ptr @realloc(ptr noundef %19, i64 noundef %28) #10
+  %30 = icmp eq ptr %29, null
+  br i1 %30, label %31, label %33
+
+31:                                               ; preds = %25
+  tail call void @_unlock_file(ptr noundef nonnull %3) #10
+  %32 = tail call ptr @_errno() #10
+  store i32 12, ptr %32, align 4
+  br label %47
+
+33:                                               ; preds = %25
+  store ptr %29, ptr %0, align 8
+  store i64 %28, ptr %1, align 8
+  %34 = load ptr, ptr %0, align 8
+  br label %35
+
+35:                                               ; preds = %18, %33
+  %36 = phi ptr [ %34, %33 ], [ %19, %18 ]
+  %37 = trunc i32 %16 to i8
+  %38 = add i64 %15, 1
+  %39 = getelementptr inbounds nuw i8, ptr %36, i64 %15
+  store i8 %37, ptr %39, align 1
+  %40 = icmp eq i32 %16, %13
+  br i1 %40, label %41, label %14
+
+41:                                               ; preds = %35, %14
+  %42 = phi i64 [ %15, %14 ], [ %38, %35 ]
+  tail call void @_unlock_file(ptr noundef nonnull %3) #10
+  %43 = icmp eq i64 %42, 0
+  br i1 %43, label %47, label %44
+
+44:                                               ; preds = %41
+  %45 = load ptr, ptr %0, align 8
+  %46 = getelementptr inbounds nuw i8, ptr %45, i64 %42
+  store i8 0, ptr %46, align 1
+  br label %47
+
+47:                                               ; preds = %31, %44, %41, %10
+  %48 = phi i64 [ -1, %10 ], [ %42, %44 ], [ -1, %41 ], [ -1, %31 ]
+  ret i64 %48
+}
+
+declare dso_local void @_lock_file(ptr noundef) local_unnamed_addr #1
+
+declare dso_local i32 @_getc_nolock(ptr noundef) local_unnamed_addr #1
+
+declare dso_local ptr @realloc(ptr noundef, i64 noundef) local_unnamed_addr #1
+
+declare dso_local void @_unlock_file(ptr noundef) local_unnamed_addr #1
+
 define dso_local range(i32 0, 12) i32 @pthread_key_create(ptr noundef writeonly captures(none) initializes((0, 8)) %0, ptr noundef %1) local_unnamed_addr #0 {
   %3 = tail call i32 @FlsAlloc(ptr noundef %1) #10
   %4 = zext i32 %3 to i64

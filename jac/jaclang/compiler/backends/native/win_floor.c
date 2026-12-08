@@ -49,6 +49,7 @@ char *setlocale(int category, const char *locale);
 int *_errno(void);
 void *malloc(size_t size);
 void *calloc(size_t count, size_t size);
+void *realloc(void *block, size_t size);
 void free(void *block);
 size_t strlen(const char *text);
 void *memcpy(void *dst, const void *src, size_t count);
@@ -61,6 +62,9 @@ int _configure_wide_argv(int mode);
 int *__p___argc(void);
 wchar ***__p___wargv(void);
 void *__ucrt_fopen(const char *path, const char *mode);
+void _lock_file(void *stream);
+void _unlock_file(void *stream);
+int _getc_nolock(void *stream);
 int __ucrt_rename(const char *from, const char *to);
 int _open(const char *path, int flags, int mode);
 int _close(int fd);
@@ -263,6 +267,30 @@ void *fopen(const char *path, const char *mode) {
     if (!has_b) binary[n++] = 'b';
     binary[n] = 0;
     return __ucrt_fopen(path, binary);
+}
+
+/* POSIX getdelim, which the UCRT lacks; the stream is locked once, as musl. */
+ssize_t getdelim(char **line, size_t *size, int delim, void *stream) {
+    if (!line || !size || !stream) { set_errno(L_EINVAL); return -1; }
+    size_t used = 0;
+    _lock_file(stream);
+    for (;;) {
+        int c = _getc_nolock(stream);
+        if (c == -1) break;
+        if (!*line || used + 2 > *size) {
+            size_t want = *size < 128 ? 128 : *size * 2;
+            char *grown = realloc(*line, want);
+            if (!grown) { _unlock_file(stream); set_errno(L_ENOMEM); return -1; }
+            *line = grown;
+            *size = want;
+        }
+        (*line)[used++] = (char)c;
+        if (c == (u8)delim) break;
+    }
+    _unlock_file(stream);
+    if (!used) return -1;
+    (*line)[used] = 0;
+    return (ssize_t)used;
 }
 
 /* ---- thread-specific storage and threads ---- */
