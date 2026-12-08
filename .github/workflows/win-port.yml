@@ -661,7 +661,7 @@ jobs:
   win-tests:
     # Uses only the x64 artifacts, so a failed arm64 leg must not skip it.
     if: ${{ !cancelled() && github.repository_owner == 'Gayanukaa' && needs.win-lanes.result == 'success' }}
-    needs: [win-lanes, win-jac]
+    needs: [win-lanes, win-jac, dev-precompile]
     name: win-tests (${{ matrix.name }})
     runs-on: windows-latest
     timeout-minutes: 120
@@ -689,6 +689,12 @@ jobs:
         with:
           name: win-port-dev-shim
           path: jac/jaclang/compiler/backends/native/llvm
+      # As jac-kit (dev: true) does, so a spawned server does not compile cold.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jac-dev-precompiled-*
+          merge-multiple: true
+          path: jac/jaclang/_precompiled
 
       - uses: actions/setup-node@v4
         if: matrix.node
