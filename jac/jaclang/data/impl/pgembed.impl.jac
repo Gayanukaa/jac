@@ -370,8 +370,12 @@ impl PgRuntime._start(bin_dir: str) -> None {
     os.makedirs(self._sock_dir(), exist_ok=True);
     self._grant_dir(self._sock_dir());
     opts = self._server_opts();
-    data_dir = os.path.abspath(self.data_dir) if os.name == "nt" else self.data_dir;
+    data_dir = self.data_dir;
     log_path = os.path.join(data_dir, 'server.log');
+    if os.name == "nt" {
+        data_dir = os.path.abspath(data_dir);
+        log_path = data_dir + '.log';
+    }
     cmd = [
         os.path.join(bin_dir, 'pg_ctl'),
         'start',
