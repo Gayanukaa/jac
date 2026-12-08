@@ -264,3 +264,7 @@ jaclang/scale/tests/deploy/test_pod_env.jac does runs the Linux pod boot script 
 jaclang/scale/tests/deploy/test_pod_env.jac guess runs the Linux pod boot script with ["bash", "-c", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
 jaclang/scale/tests/deploy/test_client_build_deps.jac declared runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
 jaclang/scale/tests/microservices/test_topology_conformance.jac * stop_server ends the fleet supervisor with TerminateProcess, so its services outlive it and keep .jac/logs/consumer.log open (WinError 32)
+jaclang/scale/tests/server/test_drain_hooks.jac * it sends SIGTERM through Popen.send_signal, which is TerminateProcess on Windows, so no drain hook runs and the request in flight is reset (WinError 10054)
+jaclang/scale/tests/server/test_metrics_workers.jac * every test serves with two workers; Windows has no os.fork, so the server refuses with "this platform cannot fork worker processes"
+jaclang/scale/tests/server/test_serve.jac websocket start_server pipes the server's stdout and stderr and never reads them; an unread Windows pipe holds 4096 bytes, so the server blocks on a log write and stops answering
+jaclang/scale/tests/data/test_gateway_owned_identity.jac invented _start_fleet pipes the fleet's output and never reads it; an unread Windows pipe holds 4096 bytes, so the gateway blocks on a log write mid-response (Read timed out)
