@@ -188,7 +188,7 @@ impl ConsoleRenderer.emit_raw(
     style_prefix = _resolve_ansi_style(style) if can_style else "";
 
     if sys.platform == 'win32' and not os.environ.get('WT_SESSION') {
-        encoding: str = str(out?.encoding or 'cp1252');
+        encoding: str = str(out?.encoding or 'utf-8');
         processed_args: list[object] = [];
         for arg in args {
             if isinstance(arg, str) {
