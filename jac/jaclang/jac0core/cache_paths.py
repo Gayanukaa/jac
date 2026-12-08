@@ -91,7 +91,11 @@ class FileLock:
         handle = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             if os.name == "nt" and os.fstat(handle).st_size == 0:
-                os.write(handle, b"0")
+                try:
+                    os.write(handle, b"0")
+                except PermissionError:
+                    # Another acquirer wrote byte 0 first and holds its lock.
+                    pass
             deadline = time.monotonic() + self.timeout
             while True:
                 try:
