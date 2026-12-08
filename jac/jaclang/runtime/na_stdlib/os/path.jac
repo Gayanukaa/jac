@@ -1,4 +1,5 @@
 import os;
+import from c { def __jac_platform_id -> i32;  }
 
 
 glob sep: str = "/",

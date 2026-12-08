@@ -23,6 +23,10 @@ impl getmtime(filename: str) -> float {
 }
 
 impl isabs(s: str) -> bool {
+    if int(__jac_platform_id()) == 2 {
+        head: str = s[:3].replace("\\", "/");
+        return head[1:3] == ":/" or head[:2] == "//";
+    }
     return s.startswith("/");
 }
 
