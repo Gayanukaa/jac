@@ -10,6 +10,8 @@ impl resolve_native_unit_ref(ref: str, anchor: str = "") -> str {
     if not rel {
         return ref;
     }
+    ref = ref.replace("/", os.sep);
+    rel = rel.replace("/", os.sep);
     if root_name == "jaclang" {
         return os.path.join(os.path.dirname(jaclang_pkg_root()), ref);
     }
