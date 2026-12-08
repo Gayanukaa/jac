@@ -586,7 +586,7 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
         "/nodefaultlib",
         "/subsystem:console",
         "/Brepro",
-        "/debug:none",
+        "/debug:symtab" if env_symmap_requested() else "/debug:none",
         "/opt:ref"
     ];
     if job.shared {

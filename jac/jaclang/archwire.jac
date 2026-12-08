@@ -5133,7 +5133,9 @@ graph import compiler {
             pop_native_target,
             push_native_target
         },
-        backends.native.link_plan.link_artifact { env_symmap_requested },
+        backends.native.link_plan.link_artifact | backends.native.native_link._link_pe {
+            env_symmap_requested
+        },
         backends.native.link_plan.plan_objects { env_symmap_requested },
         backends.native.llvm | backends.native.llvm.ir.types {
             env_typed_pointers_enabled
