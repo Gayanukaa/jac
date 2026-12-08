@@ -66,6 +66,12 @@ tests/compiler/backends/native/test_native_os_path.jac isfile its fixture writes
 tests/compiler/backends/native/test_native_os_path.jac dirname it compares with os.path.dirname, which is ntpath on Windows; native matches posixpath
 tests/compiler/backends/native/test_lld_link.jac ssl.dll its COFF object comes from a jitdefault target machine, which is ELF on a Windows host
 tests/compiler/backends/native/test_shared_lib.jac opaque JITs PE glue in a bare MCJIT engine, which cannot bind __ucrt_ names or the setjmp asm
+tests/compiler/backends/native/test_native_path_read_bytes.jac * it expects POSIX's NotADirectoryError and IsADirectoryError and calls os.geteuid; native raises what Windows CPython raises
+tests/compiler/backends/native/test_native_expanduser.jac * it imports pwd, which Windows CPython lacks
+tests/compiler/backends/native/test_native_pathlib.jac answers its fixture writes under /tmp and runs mkdir -p and ln -sfn through os.system
+tests/compiler/backends/native/test_native_time_target.jac host Windows CPython's time module has no CLOCK_* ids, so the Python backend run fails
+tests/compiler/backends/native/test_native_os_replace.jac semantics it calls os.open on a directory and passes fds with pass_fds; Windows CPython supports neither
+tests/compiler/backends/native/test_native_bytes_join.jac * under nogc the caller frees the kernel's __rc_alloc result at its +32 user pointer; the UCRT heap stops that (0xC0000374), Linux's libc free does not
 tests/compiler/backends/native/test_native_struct_unpack_temp.jac * every test measures RSS with /usr/bin/time
 tests/compiler/backends/native/test_native_tuple_temp_release.jac * every test measures RSS with /usr/bin/time
 tests/compiler/backends/native/test_native_fstring_piece_release.jac slice measures RSS with /usr/bin/time
@@ -93,6 +99,26 @@ tests/compiler/backends/native/test_native_sorted_sources.jac materialize reads 
 tests/compiler/backends/native/test_native_exc_scalar_args.jac natively reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 tests/compiler/backends/native/test_native_fstring_conditional.jac ternary reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 tests/compiler/backends/native/test_native_enum_keyed_dict.jac * every test reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_dunder_str_trailer.jac members reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_sem_token_shape.jac receiver reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_char_cache.jac runtime reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_str_utf8.jac * reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_hetero_list_str.jac survive reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_hetero_matrix.jac read-back reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_hetero_matrix.jac append reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_hetero_matrix.jac repr reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac enums_loops reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac getenv reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac inference reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac fix_float_nan reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac strings reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac bytes_utf8 reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac builtins reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_gen_pass.jac lambdas reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
+tests/compiler/backends/native/test_native_iface.jac relocatable it expects POSIX path text; os.path.normpath spells the resolved path with \ on Windows
+tests/compiler/backends/native/test_native_lowering_verdict.jac outside it finds the provider unit by a /-joined path suffix; unit paths use \ on Windows
+tests/compiler/backends/native/test_nogc_error_threads.jac isolated it passes, then its TemporaryDirectory cannot delete errors.so, which ctypes keeps loaded (WinError 5)
+tests/compiler/backends/native/test_posix_floor_ir.jac erange it compiles posix_floor.c, which includes pwd.h, with the host C compiler; Windows images use win_floor.c
 jaclang/scale/tests/microservices/test_app_precompile.jac despite hands seal_runtime_closure the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac explicit hands sealable_sources the 8.3 short %TEMP% path; the precompiler passes its realpath
 jaclang/scale/tests/microservices/test_app_precompile.jac unchanged seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
@@ -176,3 +202,36 @@ jaclang/scale/tests/deploy/test_dry_run_purity.jac publishing ships zig-out/bin/
 jaclang/scale/tests/deploy/test_dry_run_purity.jac record ships zig-out/bin/jac as its [dev] pod_binary, a Linux pod binary the Windows lanes do not build
 tests/langserve/test_server.jac test_missing_mod_warning expects the POSIX text fixtures/md_path.jac; the reported path has \ separators on Windows
 tests/langserve/test_server.jac test_stub_impl_hover_and_goto_def checks a file path is a substring of a file URI, which only holds for POSIX paths
+tests/runtimelib/test_pg_dist.jac wins its _fake_dist writes bin/postgres, and on Windows the lookup wants postgres_exe(), postgres.exe
+tests/runtimelib/test_pg_dist.jac pinned its _fake_dist writes bin/postgres, and on Windows the lookup wants postgres_exe(), postgres.exe
+tests/runtimelib/test_pg_dist.jac loudly its _fake_dist writes bin/postgres, and on Windows the lookup wants postgres_exe(), postgres.exe
+tests/runtimelib/test_pg_dist.jac relocatable its _fake_dist writes bin/postgres, and on Windows the lookup wants postgres_exe(), postgres.exe
+tests/runtimelib/test_pg_dist.jac selected its _fake_dist writes bin/postgres, and on Windows the lookup wants postgres_exe(), postgres.exe
+tests/client/test_desktop_native_target.jac path it compares os.path.join text with a pathlib string; on Windows they spell one directory with different separators
+tests/client/test_desktop_native_target.jac jac_desktop_deps its fixture venv has the POSIX lib/python3.14/site-packages layout; a Windows venv keeps Lib/site-packages
+tests/client/test_desktop_native_target.jac flat launch_target joins a pathlib relative path, which a Windows host spells with \; the test lays out Linux and macOS apps
+tests/client/test_desktop_native_target.jac per-user it expects the macOS and XDG data dirs spelled with /; os.path joins with \ on a Windows host
+tests/client/test_desktop_native_target.jac peer it imports fcntl for the desktop cluster lock; the desktop target is not ported to Windows
+tests/client/test_desktop_native_target.jac exclusive it imports fcntl for the desktop cluster lock; the desktop target is not ported to Windows
+tests/client/test_desktop_binding.jac * its _native_executable accepts only ELF and Mach-O magic; a Windows build writes a PE image (MZ)
+tests/compiler/test_compiler_identity_rule.jac ci_cache_keys runs its script as ["bash", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+tests/compiler/test_placement_facts.jac allowlist it drops test consumers by "/tests/" in module_file(), a native path that Windows spells with \
+tests/artifacts/test_router.jac another c-floor hosts are linux and darwin, so on Windows the router refuses before build_blocker words its "only for this host" message
+tests/project/test_dependencies.jac symlinked its fixture venv has the POSIX bin/python and lib/python3.x/site-packages layout; a Windows venv keeps Scripts/python.exe and Lib/site-packages
+tests/project/test_dependencies.jac jac-as-python its fixture venv has the POSIX bin/python and lib/python3.x/site-packages layout; a Windows venv keeps Scripts/python.exe and Lib/site-packages
+tests/project/test_dependencies.jac host its fixture venv has the POSIX bin/python and lib/python3.x/site-packages layout; a Windows venv keeps Scripts/python.exe and Lib/site-packages
+tests/project/test_dependencies.jac discovers its fixture venv has the POSIX bin/python and lib/python3.x/site-packages layout; a Windows venv keeps Scripts/python.exe and Lib/site-packages
+tests/publish/test_pth_finder.jac shadows its fixture venv has the POSIX lib/python3.x/site-packages layout; the finder reads Lib/site-packages on Windows
+tests/cache/test_fused_runtime_cache.jac backup it writes the base tag with write_text, which Windows ends with CRLF; the launcher removes only a byte-exact tag
+tests/payload/test_cli.jac offline it expects "{tmp}/nope" but passes os.path.join(tmp, "nope"), which Windows spells with \
+tests/compiler/test_types_str.jac * it expects str(Path("/path/to/module.jac")) to keep its /, which Windows spells with \
+tests/compiler/test_annex_ownership.jac split it compares os.path.relpath results with /-joined names; discovery finds the right files, spelled with \
+tests/compiler/test_seal_native_record.jac records it passes, then its TemporaryDirectory cannot delete libnatapp.dll, which the process keeps loaded (WinError 5)
+tests/compiler/test_warm_cache_codespace.jac scheduled its seed() joins the module path with os.sep, but is_seed_source takes a POSIX path, as every product caller passes
+tests/language/test_fix_placement.jac server-placed one case expects "{root}/main.jac:1"; the report names the native path, which Windows spells with \
+tests/compiler/backends/native/test_native_gen_pass.jac system it asserts System V lowering on any AMD64 machine; Windows x64 calls C with the Win64 ABI
+tests/compiler/backends/native/test_native_gen_pass.jac 6687 it builds libclibjit6687.so with cc; a Windows clib import loads clibjit6687.dll
+tests/compiler/backends/native/test_native_gen_pass.jac 6570 it writes the library path into a Jac string literal, where a Windows path's \U is an escape
+tests/client/test_source_map_generation.jac empty it marks files with os.utime(ns=(1, 1)), and NTFS keeps 100 ns units, so st_mtime_ns reads 0 though nothing was rewritten
+tests/client/test_web_public_dir.jac same it looks for "apps/web/public/docs.txt" in an error that names the native path, which Windows spells with \
+tests/client/test_web_public_dir.jac precaches its fixture writes "team's #1?.png", and ? is not allowed in a Windows file name

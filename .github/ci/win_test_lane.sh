@@ -13,6 +13,8 @@ mkdir -p "$out"
 
 # Parallel first runs would race to unpack the runtime.
 jac --version || exit 1
+# Linux runners reuse a system Postgres; fetch ours before any test prints it.
+jac native build postgres
 
 # The filter for one file: the lane's own, minus that file's skipped tests.
 file_filter() {
