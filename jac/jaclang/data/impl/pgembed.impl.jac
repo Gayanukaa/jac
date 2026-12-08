@@ -1,7 +1,7 @@
 def _effective_uid -> int;
 def _lock_file(fd: int, held: bool) -> None;
 def _free_tcp_port -> int;
-def _run_to_file(cmd: list[str]) -> subprocess.CompletedProcess;
+def _run_to_file(cmd: list[str], cwd: str) -> subprocess.CompletedProcess;
 
 
 impl pg_run_candidates -> list[PgRunAs] {
@@ -370,12 +370,13 @@ impl PgRuntime._start(bin_dir: str) -> None {
     os.makedirs(self._sock_dir(), exist_ok=True);
     self._grant_dir(self._sock_dir());
     opts = self._server_opts();
-    log_path = os.path.join(self.data_dir, 'server.log');
+    data_dir = os.path.abspath(self.data_dir) if os.name == "nt" else self.data_dir;
+    log_path = os.path.join(data_dir, 'server.log');
     cmd = [
         os.path.join(bin_dir, 'pg_ctl'),
         'start',
         '-D',
-        self.data_dir,
+        data_dir,
         '-o',
         opts,
         '-l',
@@ -385,7 +386,7 @@ impl PgRuntime._start(bin_dir: str) -> None {
         '60'
     ];
     if os.name == "nt" {
-        res = _run_to_file(cmd);
+        res = _run_to_file(cmd, data_dir);
     } else {
         res = subprocess.run(
             cmd, capture_output=True, text=True, timeout=90, **self._as_user()
@@ -698,10 +699,12 @@ impl _free_tcp_port -> int {
     }
 }
 
-impl _run_to_file(cmd: list[str]) -> subprocess.CompletedProcess {
+impl _run_to_file(cmd: list[str], cwd: str) -> subprocess.CompletedProcess {
     import tempfile;
     with tempfile.TemporaryFile() as sink {
-        res = subprocess.run(cmd, stdout=sink, stderr=subprocess.STDOUT, timeout=90);
+        res = subprocess.run(
+            cmd, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, timeout=90
+        );
         sink.seek(0);
         res.stderr = sink.read().decode(errors='replace');
     }
