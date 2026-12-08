@@ -235,3 +235,32 @@ tests/compiler/backends/native/test_native_gen_pass.jac 6570 it writes the libra
 tests/client/test_source_map_generation.jac empty it marks files with os.utime(ns=(1, 1)), and NTFS keeps 100 ns units, so st_mtime_ns reads 0 though nothing was rewritten
 tests/client/test_web_public_dir.jac same it looks for "apps/web/public/docs.txt" in an error that names the native path, which Windows spells with \
 tests/client/test_web_public_dir.jac precaches its fixture writes "team's #1?.png", and ? is not allowed in a Windows file name
+tests/client/test_bun_resolution.jac reports its fake bun is a #!/bin/sh script, which Windows cannot run as a program
+tests/client/test_bun_resolution.jac touching it checks POSIX execute bits with os.access(X_OK); Windows files have none to clear
+tests/client/test_bun_resolution.jac repaired it checks POSIX execute bits with os.access(X_OK); Windows files have none to clear
+tests/client/test_cli.jac prepares its nt branch sends SIGINT through Popen.send_signal, which Windows rejects (ValueError), so the server keeps its temp tree open (WinError 32)
+tests/client/test_client_diagnostics.jac specifier it checks loc.file ends with "docs/MermaidDiagram.jac"; the locator names the native path, which Windows spells with \
+tests/client/test_client_diagnostics.jac headers it checks loc.file ends with "docs/MermaidDiagram.jac"; the locator names the native path, which Windows spells with \
+tests/client/test_config_dep_injection.jac rolls its fixture jac.toml comes from write_text, CRLF on Windows; the rollback saves it with LF, as on Linux, so the bytes differ
+tests/client/test_integration.jac dispatch "path plugin dispatch roundtrip" expects the resolved path to start with /, and a Windows one starts with a drive letter; the word also skips "dispatch accepts webview bind arg arrays"
+tests/client/test_integration.jac injection its marker file is /tmp/jac_shell_injection_test, a POSIX path
+tests/client/test_integration.jac stack it checks the bridge for ELF magic; a Windows build writes a PE image (MZ)
+tests/client/test_sealed_client_entry.jac * its nt teardown sends SIGINT through Popen.send_signal, which raises ValueError on Windows once the server is up; test_precompile_discovery checks the sealed entry in process
+tests/runtimelib/test_osp_kernel.jac * all 8 fail natively on Windows with "a container held as any is not a list_i64"; Linux passes with the release shim, and the cause is not found yet
+tests/runtimelib/test_graph_fragment.jac * each of the 12 tests passes alone, but run in one process they crash with an access violation on Windows; the cause is not found yet
+tests/runtimelib/test_client_bundle.jac address its fixture links .bin/vite to ../vite/bin/vite.js; a Windows symlink with / in a relative target does not resolve (WinError 123)
+tests/studio/test_studio_model.jac * jaclang/osprey/ui/terminal.jac imports termios, so the studio terminal UI does not load on Windows yet
+tests/studio/test_studio_screens.jac * jaclang/osprey/ui/terminal.jac imports termios, so the studio terminal UI does not load on Windows yet
+jaclang/compiler/tests/test_zstd_equivalence.jac * it compresses (ZSTD_compress2); the bundled win_zstd IR is the 1.5.7 decompressor only, and Windows ships no zstd.dll
+jaclang/compiler/tests/test_ssl_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
+jaclang/compiler/tests/test_urllib_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
+jaclang/compiler/tests/test_socket_equivalence.jac * the native socket floor calls __connect, which ucrtbase.dll lacks; Windows sockets live in ws2_32.dll
+jaclang/compiler/tests/test_tarfile_equivalence.jac * it extracts pkg/<210 x>/deep.txt under the temp dir, past 260 characters, and jac.exe has no longPathAware manifest (WinError 3)
+tests/compiler/test_precompiled_interfaces.jac rewriting JirPaths.resolve returns the host normpath, so its POSIX fixture /installed/library/api.jac comes back as \installed\library\api.jac on Windows
+jaclang/scale/tests/data/test_dev_signing_secret.jac generated it checks POSIX mode 0o600, and Windows st_mode shows only the read-only bit
+jaclang/scale/tests/deploy/test_pod_env.jac neither runs the Linux pod boot script with ["bash", "-c", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/deploy/test_pod_env.jac exactly runs the Linux pod boot script with ["bash", "-c", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/deploy/test_pod_env.jac does runs the Linux pod boot script with ["bash", "-c", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/deploy/test_pod_env.jac guess runs the Linux pod boot script with ["bash", "-c", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution
+jaclang/scale/tests/deploy/test_client_build_deps.jac declared runs a #!/bin/sh stub as jac, which Windows cannot execute (WinError 193)
+jaclang/scale/tests/microservices/test_topology_conformance.jac * stop_server ends the fleet supervisor with TerminateProcess, so its services outlive it and keep .jac/logs/consumer.log open (WinError 32)
