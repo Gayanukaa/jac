@@ -707,7 +707,12 @@ impl _run_to_file(cmd: list[str], cwd: str) -> subprocess.CompletedProcess {
     import tempfile;
     with tempfile.TemporaryFile() as sink {
         res = subprocess.run(
-            cmd, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, timeout=90
+            cmd,
+            cwd=cwd,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            timeout=90,
+            creationflags=subprocess.CREATE_NO_WINDOW
         );
         sink.seek(0);
         res.stderr = sink.read().decode(errors='replace');
