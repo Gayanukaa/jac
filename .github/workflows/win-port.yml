@@ -730,6 +730,10 @@ jobs:
           t="$(cygpath -w "$RUNNER_TEMP/tmp")"
           printf 'TEMP=%s\nTMP=%s\n' "$t" "$t" >> "$GITHUB_ENV"
 
+      # Fixtures open /tmp/..., which Windows roots on the cwd's drive.
+      - name: Give the tests a /tmp on the workspace drive
+        run: mkdir -p "${GITHUB_WORKSPACE:0:2}/tmp"
+
       # Compiles the compiler and the stub catalog once, not once per file.
       - name: Put jac on PATH and warm the dev compiler
         working-directory: jac
