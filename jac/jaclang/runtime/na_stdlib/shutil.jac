@@ -3,9 +3,12 @@ import from c { def access(path: str, mode: i32) -> i32;  }
 import from c { def unlink(path: str) -> i32;  }
 import from c { def rmdir(path: str) -> i32;  }
 import from c { def rename(oldp: str, newp: str) -> i32;  }
+import from c { def __jac_platform_id -> i32;  }
 
 
 def:pub which(cmd: str) -> (str | None);
+
+def _which_windows(cmd: str) -> (str | None);
 
 def:pub copyfile(src: str, dst: str) -> str;
 

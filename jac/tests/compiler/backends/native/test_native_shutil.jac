@@ -13,7 +13,7 @@ import stat;
 import subprocess;
 import tempfile;
 import from pathlib { Path }
-import from tests.support { jac_command }
+import from tests.support { assert_native_identity, jac_command }
 
 glob FIXTURES = str(Path(__file__).resolve().parent / "fixtures");
 
@@ -117,4 +117,10 @@ test "rmtree and move without ignore_errors name the path and the reason" {
     assert moved.returncode != 0;
     assert "Permission denied" in move_output
         and "across filesystems" not in move_output , f"a same-filesystem rename failure must report its own reason:\n{move_output}";
+}
+
+test "which finds what the Python backend's shutil.which finds" {
+    assert_native_identity(
+        os.path.join(FIXTURES, "shutil_which_rows.jac"), profiles=["managed"]
+    );
 }

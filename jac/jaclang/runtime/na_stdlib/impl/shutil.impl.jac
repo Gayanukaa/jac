@@ -1,4 +1,7 @@
 impl which(cmd: str) -> (str | None) {
+    if int(__jac_platform_id()) == 2 {
+        return _which_windows(cmd);
+    }
     if "/" in cmd {
         if access(cmd, 1) == 0 and os.path.isfile(cmd) {
             return cmd;
@@ -16,6 +19,46 @@ impl which(cmd: str) -> (str | None) {
         cand = os.path.join(d, cmd);
         if access(cand, 1) == 0 and os.path.isfile(cand) {
             return cand;
+        }
+    }
+    return None;
+}
+
+impl _which_windows(cmd: str) -> (str | None) {
+    (head, name) = os.path.split(cmd);
+    dirs: list[str] = [head];
+    if not head {
+        path_env = os.getenv("PATH");
+        if not path_env {
+            return None;
+        }
+        dirs = path_env.split(";");
+        if os.getenv("NoDefaultCurrentDirectoryInExePath") is None {
+            dirs.insert(0, ".");
+        }
+    }
+    pathext = os.getenv("PATHEXT") or ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC";
+    files: list[str] = [];
+    upper = name.upper();
+    for raw in pathext.split(";") {
+        if raw {
+            ext = raw.rstrip(".");
+            files.append(name + ext);
+            if upper.endswith(ext.upper()) and files[0] != name {
+                files.insert(0, name);
+            }
+        }
+    }
+    for d in dirs {
+        sep = "\\";
+        if d == "" or d.endswith("/") or d.endswith("\\") or d.endswith(":") {
+            sep = "";
+        }
+        for f in files {
+            cand = d + sep + f;
+            if access(cand, 1) == 0 and not os.path.isdir(cand) {
+                return cand;
+            }
         }
     }
     return None;
