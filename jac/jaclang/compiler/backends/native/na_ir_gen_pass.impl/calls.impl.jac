@@ -1408,7 +1408,7 @@ impl NaIRGenPass._native_module_call_target(
             or module_name not in self._native_module_imports
             or not member_name
             or (module_name == "os" and member_name in NATIVE_OS_FUNCS)
-            or (module_name == "os.path" and member_name in NATIVE_OSPATH_FUNCS) {
+            or (module_name == "os.path" and self._ospath_intrinsic(member_name)) {
             return None;
         }
         return (module_name, member_name);
@@ -1437,7 +1437,7 @@ impl NaIRGenPass._native_module_call_target(
         return None;
     }
 
-    if (mod_name == "os.path" and method_name in NATIVE_OSPATH_FUNCS)
+    if (mod_name == "os.path" and self._ospath_intrinsic(method_name))
         or (mod_name == "os" and method_name in NATIVE_OS_FUNCS) {
         return None;
     }

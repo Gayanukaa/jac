@@ -18,7 +18,6 @@ test "__file__ names the module's source under every memory profile" {
 
 test "__file__ spells the real path with / like the floor's getcwd" {
     ir = str(compile_native_ir("dunder_file.jac", FIXTURES).gen.llvm_ir);
-    # On Windows the native os.path splits only on /, as getcwd returns it.
     want = os.path.realpath(os.path.join(FIXTURES, "dunder_file.jac"));
     assert want.replace(os.sep, "/") in ir , want;
 }

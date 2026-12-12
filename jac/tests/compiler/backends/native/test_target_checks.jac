@@ -18,7 +18,8 @@ glob ALLOWED: dict[str, str] = {
          "_exc_jmp_symbols": "Windows keeps its own setjmp pair, which no floor function can wrap",
          "_thunk_tail_callable": "musttail is unavailable on 32-bit and wasm targets",
          "_declare_clib_ability": "passes C structs by value under the target's C ABI",
-         "_c_va_start": "names the target in its diagnostic"
+         "_c_va_start": "names the target in its diagnostic",
+         "_ospath_intrinsic": "Windows also splits paths on backslash and drive roots, which the / intrinsics miss"
      };
 
 test "the IR generator reads the target only where the list says" {

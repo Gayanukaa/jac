@@ -1,8 +1,9 @@
 """Native os.path members must report real file-system state on the host."""
 
-import from tests.support { jac_command, native_build_fails }
+import from tests.support { jac_command, native_build_fails, program_ir }
 
 import os;
+import re;
 import subprocess;
 import tempfile;
 import from pathlib { Path }
@@ -61,6 +62,32 @@ test "os path dirname keeps the root and drops repeated slashes like posixpath" 
         if head != os.path.dirname(path)
     ];
     assert len(rows) == 10 and not wrong , "\n".join(wrong) or str(rows);
+}
+
+test "os path dirname and basename split backslash, drive and unc paths like the host os.path" {
+    rows = [
+        line.split("|")
+        for line in _nacompile_run("os_path_nt_split.jac").rstrip("\n").split("\n")
+    ];
+    wrong = [
+        f"{path!r}: native {(head, tail)!r}, host {os.path.split(path)!r}"
+        for (path, head, tail) in rows
+        if (head, tail) != os.path.split(path)
+    ];
+    assert len(rows) == 9 and not wrong , "\n".join(wrong) or str(rows);
+}
+
+test "basename and dirname take the / intrinsics on every target but windows" {
+    inline: dict[str, list[str]] = {
+        "x86_64-unknown-linux-gnu": ["bn", "dn"],
+        "aarch64-apple-darwin": ["bn", "dn"],
+        "x86_64-pc-windows-msvc": []
+    };
+    for (triple, want) in inline.items() {
+        ir_text = program_ir("os_path_nt_split.jac", triple);
+        hits = sorted(set(re.findall(r"%\"?(bn|dn)\.hit", ir_text)));
+        assert hits == want , f"{triple}: {hits}";
+    }
 }
 
 test "unsupported os path members fail the native compile loudly" {

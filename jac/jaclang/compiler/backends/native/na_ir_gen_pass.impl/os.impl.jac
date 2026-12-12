@@ -444,6 +444,13 @@ impl NaIRGenPass._emit_os_call(name: str, nd: uni.FuncCall) -> (ir.Value | None)
     return None;
 }
 
+impl NaIRGenPass._ospath_intrinsic(name: str) -> bool {
+    triple = str(self.llvm_module.triple or "").lower();
+    windows = "windows" in triple or "msvc" in triple or "mingw" in triple;
+    return name in NATIVE_OSPATH_FUNCS
+        and not (windows and name in ("basename", "dirname"));
+}
+
 impl NaIRGenPass._emit_ospath_call(name: str, nd: uni.FuncCall) -> (ir.Value | None) {
     i8 = ir.IntType(8);
     i8p = ir.IntType(8).as_pointer();

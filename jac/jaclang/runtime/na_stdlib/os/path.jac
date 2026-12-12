@@ -29,6 +29,9 @@ def _all_slashes(s: str) -> bool;
 def _rstrip_slashes(s: str) -> str;
 
 
+def _nt_root_len(p: str) -> int;
+
+
 def:pub split(p: str) -> tuple[(str, str)];
 
 

@@ -53,7 +53,44 @@ impl _rstrip_slashes(s: str) -> str {
     return s[:end];
 }
 
+impl _nt_root_len(p: str) -> int {
+    n: str = p.replace("/", "\\");
+    if n[:2] == "\\\\" {
+        start: int = 2;
+        if n[:8].upper() == "\\\\?\\UNC\\" {
+            start = 8;
+        }
+        index: int = n.find("\\", start);
+        if index < 0 {
+            return len(p);
+        }
+        index2: int = n.find("\\", index + 1);
+        if index2 < 0 {
+            return len(p);
+        }
+        return index2 + 1;
+    }
+    if n[:1] == "\\" {
+        return 1;
+    }
+    if n[1:2] == ":" {
+        if n[2:3] == "\\" {
+            return 3;
+        }
+        return 2;
+    }
+    return 0;
+}
+
 impl split(p: str) -> tuple[(str, str)] {
+    if int(__jac_platform_id()) == 2 {
+        k: int = _nt_root_len(p);
+        j: int = len(p);
+        while j > k and p[j - 1] != "/" and p[j - 1] != "\\" {
+            j -= 1;
+        }
+        return (p[:k] + p[k:j].rstrip("/\\"), p[j:]);
+    }
     i: int = p.rfind("/") + 1;
     head: str = p[:i];
     tail: str = p[i:];
