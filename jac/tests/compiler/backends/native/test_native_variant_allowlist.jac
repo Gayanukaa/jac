@@ -17,6 +17,7 @@ glob ALLOWED: dict[str, str] = {
          "_fcntl_native.linux.jac": "the F_* commands and O_* flags each libc numbers its own way",
          "_locale_native.darwin.jac": "the LC_* ids and CODESET each libc numbers its own way",
          "_locale_native.linux.jac": "the LC_* ids and CODESET each libc numbers its own way",
+         "_locale_native.windows.jac": "ucrtbase has its own LC_* ids, no LC_MESSAGES or nl_langinfo, and UTF-16 lconv text",
          "_platform_native.darwin.jac": "utsname field widths and the libc version query",
          "_platform_native.linux.jac": "utsname field widths and the libc version query",
          "_platform_native.windows.jac": "Windows has no uname or libc version; it asks ntdll, kernel32 and PROCESSOR_* instead",

@@ -587,6 +587,11 @@ native layout records the emitted name separately from its source-level key.
   including the `@euro` modifier rewrite and the `:`-as-encoding-delimiter
   form; `_group`/`_strip_padding`/`localize`/`currency` are its grouping and
   sign-position algorithms line for line.
+  Windows has no `nl_langinfo` or `LC_MESSAGES`, so
+  `_locale_native.windows.jac` carries ucrtbase's `LC_*` ids, answers
+  `getencoding` from `GetACP` (`cp1252`, as CPython does there) and reads
+  the text fields of `lconv` from their UTF-16 twins. A category outside
+  `LC_ALL`..`LC_TIME` raises `locale.Error`; the CRT would end the process.
 
   SCOPE: `locale.str` is absent (`str` names the builtin); `format_string`
   takes one value and supports the `%[flags][width][.prec](eEfFgGdiu s)`

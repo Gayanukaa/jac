@@ -28,7 +28,6 @@ jaclang/compiler/tests/test_prim_equivalence_3.jac bare native paths use / by de
 jaclang/compiler/tests/test_prim_equivalence_4.jac [os] the fixture writes under /tmp, and native paths use / by design (win_floor.c getcwd, realpath); Python's use \
 jaclang/compiler/tests/test_prim_equivalence_4.jac [termios termios does not exist on Windows
 jaclang/compiler/tests/test_prim_equivalence_4.jac [stat its Python reference passes S_IMODE a mode wider than Windows' 16-bit mode_t
-jaclang/compiler/tests/test_prim_equivalence_4.jac [locale native locale calls nl_langinfo, which ucrtbase.dll lacks
 jaclang/compiler/tests/test_prim_equivalence_4.jac [datetime its Python reference calls fromtimestamp(-86401), which Windows rejects
 tests/runtimelib/test_db_lifecycle.jac * each child recompiles jaclang under its test's fresh JAC_CACHE_HOME; the 26 tests took 44 min locally, past the 900 s cap
 jaclang/scale/tests/microservices/test_stop_signal_scope.jac session the test calls os.killpg on a POSIX session leader; Windows has no process groups
