@@ -22,6 +22,7 @@ implementation spawns the child through `posix_spawnp` with file actions.
 
 `signal_probe_windows.jac` is the signal contract for Windows, whose CPython
 has seven signals and no `alarm` or `pthread_sigmask`; it runs only there.
+`subprocess_probe_windows.jac` is the subprocess one, run through cmd.
 """
 
 import from tests.support { na_run, same_lines, sv_run }
@@ -53,4 +54,15 @@ test "native subprocess answers what CPython's subprocess answers" {
     (sv_out, _sv_err) = sv_run(os.path.join(FIXTURES, "subprocess_probe.jac"));
     (na_out, _na_err) = na_run(os.path.join(FIXTURES, "subprocess_probe.jac"));
     same_lines(sv_out, na_out, "subprocess");
+}
+
+test "windows subprocess answers what CPython's subprocess answers" {
+    if sys.platform != "win32" {
+        testskip("the fixture runs cmd, findstr and ping, which only Windows has");
+    } else {
+        src = os.path.join(FIXTURES, "subprocess_probe_windows.jac");
+        (sv_out, _sv_err) = sv_run(src);
+        (na_out, _na_err) = na_run(src);
+        same_lines(sv_out, na_out, "subprocess");
+    }
 }

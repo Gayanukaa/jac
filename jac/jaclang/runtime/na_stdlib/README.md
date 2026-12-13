@@ -1093,8 +1093,17 @@ native layout records the emitted name separately from its source-level key.
   CPython's interpreter startup, including `getsignal(SIGPIPE)` answering
   `SIG_IGN` -- so a write to a closed pipe fails with EPIPE instead of
   killing the caller.
+  Windows has `subprocess.windows.jac` + `_winproc_native.jac` (kernel32
+  floor: `CreateProcessW` with an inherited-handle list, anonymous pipes,
+  `PeekNamedPipe`, `WaitForSingleObject`, `TerminateProcess`): CPython's
+  Windows behaviour, which joins a list with `list2cmdline`, runs
+  `shell=True` as `%ComSpec% /c "..."`, translates newlines in text mode,
+  returns the exit code unsigned, and makes `kill` and `terminate` both
+  `TerminateProcess(handle, 1)`. `communicate` polls the pipes with
+  `PeekNamedPipe` and writes stdin through a non-blocking pipe, where
+  CPython uses one thread per pipe.
   SCOPE/divergences:
-  Linux only (`.linux.` suffix); `Popen` exposes `args`/`stdin`/`stdout`/
+  Linux and Windows only; `Popen` exposes `args`/`stdin`/`stdout`/
   `stderr`/`text`/`cwd`/`env`/`shell`/`pid`/`returncode` only -- no `start_new_session`,
   `executable`, `bufsize`, `encoding`, or the file-object stream API
   (`Popen.stdout` is an int sentinel, not a reader); `kill`/`terminate`
