@@ -273,6 +273,7 @@ jobs:
           FILES=(
             "$N/test_native_target_names.jac" "$N/test_lld_link.jac"
             "$N/test_shared_lib.jac" "$N/test_native_variant_allowlist.jac"
+            "$N/test_native_c_symbol_shadowing.jac"
           )
           while IFS= read -r f; do
             case "$f" in
