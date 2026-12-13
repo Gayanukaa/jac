@@ -317,13 +317,13 @@ jobs:
           jac build probelib.jac --native --lib --target-triple "$TARGET" -o probelib.dll
           cp hello.exe excepts.exe probelib.dll probelib.lib uselib.c "$RUNNER_TEMP/pe/"
 
-      # PE C floors: zlib/bz2/zstd/rand_s from IR floors, sqlite3 from winsqlite3.
+      # PE floors: zlib/bz2/zstd/rand_s IR floors, winsqlite3, kernel32 processes.
       - name: Cross-build the C-floor fixtures
         working-directory: .github/win-port/probes
         run: |
           set -euo pipefail
           F=../../../jac/tests/compiler/backends/native/fixtures
-          for n in pe_clibs pe_sqlite; do
+          for n in pe_clibs pe_sqlite subprocess_probe_windows; do
             cp "$F/$n.jac" .
             jac build "$n.jac" --native --target-triple "$TARGET" -o "$n.exe"
             cp "$n.exe" "$RUNNER_TEMP/pe/"
@@ -427,6 +427,13 @@ jobs:
           out="$(./pe_sqlite.exe | tr -d '\r')"
           printf '%s\n' "$out"
           grep -qE '^[[(]2,?[])]$' <<<"$out"
+          out="$(./subprocess_probe_windows.exe | tr -d '\r')"
+          printf '%s\n' "$out"
+          grep -qx 'rc3=3 o3=out e3=err' <<<"$out"
+          grep -qx 'neg-rc=4294967295' <<<"$out"
+          grep -qx 'term-rc=1 after=1' <<<"$out"
+          grep -qx 'big=500000 rc=0' <<<"$out"
+          grep -qx 'done' <<<"$out"
 
       - name: Load probelib.dll through ctypes
         working-directory: pe
@@ -480,11 +487,12 @@ jobs:
             cut -f1 "$f.imports" | sort | uniq -c
           done
 
-      - name: Check hello, probelib, pe_clibs and jac-stub imports
+      - name: Check hello, probelib, pe_clibs, subprocess and jac-stub imports
         working-directory: pe
         run: >-
           python -I -c "$CHECK_IMPORTS" hello.exe.imports probelib.dll.imports
-          pe_clibs.exe.imports jac-stub.exe.imports
+          pe_clibs.exe.imports subprocess_probe_windows.exe.imports
+          jac-stub.exe.imports
 
       - name: Check pe_sqlite.exe imports
         working-directory: pe
