@@ -10013,7 +10013,7 @@ graph import compiler.backends.native {
     ]
     win_floor ++> [
         link_plan.link_win_ir_floors { win_import_dll },
-        native_link { win_import_dll, win_import_name },
+        native_link { WIN_CRT_DLL, win_import_dll, win_import_name },
     ]
     win_floor --> [
         link_glue.link_glue_ir { win_floor_ir },

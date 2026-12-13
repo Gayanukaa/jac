@@ -1278,6 +1278,13 @@ like this:
   OpenSSL 3 ships as `libssl-3-x64.dll` and `libcrypto-3-x64.dll`, so such
   copies must be renamed to `ssl.dll` and `crypto.dll`.
 
+A PE link imports every C name the floors do not define from `ucrtbase.dll`,
+and Windows refuses to load an image that imports a name the DLL lacks. So
+`_link_pe` reads the imports of the linked image and fails with a
+NativeLinkError that names each one missing from `win_ucrt_exports.txt`. That
+file lists the exports of ucrtbase 10.0.10240, the first Windows 10 release;
+`scripts/gen_win_ucrt_exports.jac` regenerates it.
+
 `jac run` on Windows (the MCJIT) links the same IR floors into its module
 (`link_win_ir_floors` in `link_plan.jac`) before it binds CRT names, so it
 loads no `z.dll`, `bz2.dll` or `zstd.dll`.

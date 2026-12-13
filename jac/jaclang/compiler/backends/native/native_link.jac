@@ -34,6 +34,7 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
      PE_LINK_MACHINE: dict[str, str] = {"x86_64": "x64", "aarch64": "arm64"},
      PE_EXE_ENTRY: str = "_jac_win_start",
      PE_DLL_ENTRY: str = "__jac_dll_main",
+     WIN_UCRT_EXPORTS: str = "win_ucrt_exports.txt",
      PE_EXE_MANIFEST: str = (
          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
          + '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">\n'
@@ -178,6 +179,12 @@ def _win_ir_object(ir: str, triple: str) -> bytes;
 def _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]);
 
 def _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes];
+
+def win_ucrt_exports -> set[str];
+
+def _pe_imported_names(image: bytes, dll: str) -> list[str];
+
+def _pe_check_crt(image_path: str);
 
 def pe_manifest_res -> bytes;
 

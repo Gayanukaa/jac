@@ -569,6 +569,78 @@ impl _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]) {
     }
 }
 
+impl win_ucrt_exports -> set[str] {
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), WIN_UCRT_EXPORTS);
+    with open(path, encoding="ascii") as f {
+        return set(f.read().split());
+    }
+}
+
+impl _pe_imported_names(image: bytes, dll: str) -> list[str] {
+    pe = struct.unpack_from("<I", image, 0x3C)[0];
+    opt = pe + 24;
+    table = opt + struct.unpack_from("<H", image, pe + 20)[0];
+    sections = [
+        struct.unpack_from("<IIII", image, table + 40 * i + 8)
+        for i in range(struct.unpack_from("<H", image, pe + 6)[0])
+    ];
+    def at(rva: int) -> int {
+        for (vsize, vaddr, rawsize, rawptr) in sections {
+            if vaddr <= rva < vaddr + max(vsize, rawsize) {
+                return rawptr + rva - vaddr;
+            }
+        }
+        raise NativeLinkError(f"import table address {hex(rva)} is in no section");
+    }
+    def text(rva: int) -> str {
+        start = at(rva);
+        return image[start:image.index(b"\x00", start)].decode("ascii");
+    }
+    names: list[str] = [];
+    directory = struct.unpack_from("<I", image, opt + 120)[0];
+    row = at(directory) if directory else 0;
+    while directory {
+        (lookup, _stamp, _chain, name, thunks) = struct.unpack_from(
+            "<IIIII", image, row
+        );
+        if name == 0 {
+            break;
+        }
+        if text(name).lower() == dll {
+            slot = at(lookup or thunks);
+            value = struct.unpack_from("<Q", image, slot)[0];
+            while value {
+                if not (value >> 63) {
+                    names.append(text((value & 0x7FFFFFFF) + 2));
+                }
+                slot += 8;
+                value = struct.unpack_from("<Q", image, slot)[0];
+            }
+        }
+        row += 20;
+    }
+    return names;
+}
+
+impl _pe_check_crt(image_path: str) {
+    with open(image_path, "rb") as f {
+        image = f.read();
+    }
+    exports = win_ucrt_exports();
+    missing = sorted(
+        name
+        for name in _pe_imported_names(image, WIN_CRT_DLL)
+        if name not in exports
+    );
+    if missing {
+        raise NativeLinkError(
+            f"{WIN_CRT_DLL} exports no {', '.join(missing)}, so the image "
+                + "could not load; Windows has no such C function and jac has "
+                + "no Windows floor for it yet"
+        );
+    }
+}
+
 impl pe_manifest_res -> bytes {
     xml = PE_EXE_MANIFEST.encode("ascii");
     head = "<IIHHHHIHHII";
@@ -632,6 +704,7 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
     }
     args += inputs + job.archives;
     warnings = _run_lld(args, "PE DLL" if job.shared else "PE");
+    _pe_check_crt(out);
     if out != job.output_path {
         shutil.move(out, job.output_path);
     }

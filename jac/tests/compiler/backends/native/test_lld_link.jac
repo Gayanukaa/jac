@@ -180,6 +180,47 @@ test "a Windows link that needs zstd compression fails with a clear error" {
     }
 }
 
+test "a Windows link that would import a name ucrtbase.dll lacks fails and names it" {
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    llvm.initialize_all_asmparsers();
+    triple = "x86_64-pc-windows-msvc";
+    # getpid is imported as _getpid, which ucrtbase exports; waitpid has no form.
+    module = llvm.parse_assembly(
+        "declare i32 @getpid()\n"
+            + "declare i32 @waitpid(i32, ptr, i32)\n"
+            + "define i32 @reap() {\n"
+            + "  %p = call i32 @getpid()\n"
+            + "  %r = call i32 @waitpid(i32 %p, ptr null, i32 0)\n"
+            + "  ret i32 %r\n}\n"
+            + "define i32 @__jac_dll_main(ptr %h, i32 %r, ptr %p) {\n  ret i32 1\n}\n"
+    );
+    module.triple = triple;
+    machine = llvm.Target.from_triple(triple).create_target_machine(
+        reloc="pic", codemodel="small"
+    );
+    coff = machine.emit_object(module);
+    with tempfile.TemporaryDirectory() as work {
+        job = NativeLinkJob(
+            platform="pe",
+            triple=triple,
+            output_path=os.path.join(work, "reap.dll"),
+            shared=True,
+            objects=[coff],
+            export_symbols=["reap"]
+        );
+        raised = "";
+        try {
+            link_native(job);
+        } except NativeLinkError as e {
+            raised = str(e);
+        }
+        assert "waitpid" in raised and "ucrtbase.dll" in raised , raised;
+        assert "getpid" not in raised , raised;
+        assert os.listdir(work) == [] , os.listdir(work);
+    }
+}
+
 test "a Windows executable links zstd from win_zstd.ll, not from zstd.dll" {
     with tempfile.TemporaryDirectory() as work {
         out = os.path.join(work, "pe_zstd.exe");
