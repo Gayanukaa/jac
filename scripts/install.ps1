@@ -182,29 +182,28 @@ function Open-JacPathKey {
     [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey((Get-JacPathKeyName))
 }
 
-function Get-JacUserPathEntry {
+function Get-JacUserPathText {
     $key = Open-JacPathKey
     try {
         # Raw value keeps %VAR% entries unexpanded when written back.
         $opt = [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
-        $raw = [string]$key.GetValue('Path', '', $opt)
+        [string]$key.GetValue('Path', '', $opt)
     } finally { $key.Close() }
-    @($raw -split ';' | Where-Object { $_ })
 }
 
-function Write-JacUserPathEntry([string[]]$Parts) {
+function Write-JacUserPathText([string]$Text) {
     $key = Open-JacPathKey
     try {
         $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
-        $key.SetValue('Path', ($Parts -join ';'), $kind)
+        $key.SetValue('Path', $Text, $kind)
     } finally { $key.Close() }
     if ((Get-JacPathKeyName) -eq 'Environment') { Send-JacEnvironmentChange }
 }
 
 function Send-JacEnvironmentChange {
     # SetEnvironmentVariable(User) broadcasts WM_SETTINGCHANGE, as uv does.
+    # Deleting an absent variable writes nothing and still broadcasts, once.
     $name = 'jac-install-' + [guid]::NewGuid().ToString('N')
-    [Environment]::SetEnvironmentVariable($name, '1', 'User')
     [Environment]::SetEnvironmentVariable($name, [NullString]::Value, 'User')
 }
 
@@ -213,17 +212,18 @@ function Test-JacSameDir([string]$A, [string]$B) {
 }
 
 function Add-JacUserPath([string]$Dir) {
-    $parts = Get-JacUserPathEntry
-    foreach ($p in $parts) { if (Test-JacSameDir $p $Dir) { return $false } }
-    Write-JacUserPathEntry (@($Dir) + $parts)
+    $text = Get-JacUserPathText
+    foreach ($p in ($text -split ';')) { if ($p -and (Test-JacSameDir $p $Dir)) { return $false } }
+    # Prepend only: the rest of the value stays exactly as the user wrote it.
+    Write-JacUserPathText $(if ($text) { "$Dir;$text" } else { $Dir })
     $true
 }
 
 function Clear-JacUserPathEntry([string]$Dir) {
-    $parts = Get-JacUserPathEntry
-    $kept = @($parts | Where-Object { -not (Test-JacSameDir $_ $Dir) })
+    $parts = @((Get-JacUserPathText) -split ';')
+    $kept = @($parts | Where-Object { -not ($_ -and (Test-JacSameDir $_ $Dir)) })
     if ($kept.Count -eq $parts.Count) { return $false }
-    Write-JacUserPathEntry $kept
+    Write-JacUserPathText ($kept -join ';')
     $true
 }
 
@@ -343,6 +343,12 @@ function Uninstall-Jac {
     }
     Remove-Item -LiteralPath (Join-Path $dir (Get-JacMarkerName)) -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $dir) { Clear-JacOldBinary $dir }
+    # Programs\jac\bin, then Programs\jac; a folder holding anything stays.
+    foreach ($d in @($dir, (Split-Path -Parent $dir))) {
+        if ((Test-Path -LiteralPath $d) -and -not @(Get-ChildItem -LiteralPath $d -Force).Count) {
+            Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue
+        }
+    }
     if (Clear-JacUserPathEntry $dir) { Show-JacInfo "Removed $dir from your user PATH." }
     if ($removed) { Show-JacInfo 'Jac has been uninstalled.' }
     else { Show-JacWarning 'No Jac installation found.' }

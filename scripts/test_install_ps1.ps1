@@ -185,12 +185,14 @@ foreach ($k in $envs.Keys) {
 $dir = Join-Path $lad 'Programs\jac\bin'
 $exe = Join-Path $dir 'jac.exe'
 $marker = Join-Path $dir '.jac-install'
-function Get-TestPathEntry {
+# An odd user PATH: the installer may add and remove only its own entry.
+$seedPath = '%USERPROFILE%\tools;;C:\x;'
+function Get-TestPathText {
     $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($testKey)
-    if (-not $k) { return @() }
-    try { @(([string]$k.GetValue('Path', '', $noExpand)) -split ';' | Where-Object { $_ }) }
-    finally { $k.Close() }
+    if (-not $k) { return '' }
+    try { [string]$k.GetValue('Path', '', $noExpand) } finally { $k.Close() }
 }
+function Get-TestPathEntry { @((Get-TestPathText) -split ';' | Where-Object { $_ }) }
 
 try {
     foreach ($sh in $Shells) {
@@ -208,6 +210,9 @@ try {
         [Environment]::SetEnvironmentVariable('JAC_INSTALL_REPO', $null)
         Assert-Jac ($r.Code -ne 0 -and $r.Out -match 'JAC_INSTALL_REPO must be owner/name') "$sh bad JAC_INSTALL_REPO fails"
 
+        $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($testKey)
+        $k.SetValue('Path', $seedPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        $k.Close()
         $r = Invoke-Shell $sh @('-File', $installer)
         Assert-Jac ($r.Code -eq 0) "$sh -File install exits 0"
         Assert-Jac ($r.Out -match 'Checksum verified') "$sh checksum verified"
@@ -217,6 +222,7 @@ try {
         Assert-Jac ([Convert]::ToBase64String($mb) -eq [Convert]::ToBase64String($want)) "$sh marker is exact ASCII"
         $parts = Get-TestPathEntry
         Assert-Jac (@($parts | Where-Object { $_ -eq $dir }).Count -eq 1) "$sh PATH entry added once"
+        Assert-Jac ((Get-TestPathText) -ceq "$dir;$seedPath") "$sh install only prepends to PATH"
         $v = Get-JacVersion $exe
         Assert-Jac ($LASTEXITCODE -eq 0 -and $v -match [regex]::Escape($ver)) "$sh installed jac.exe --version"
 
@@ -271,6 +277,8 @@ try {
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'Jac has been uninstalled') "$sh uninstall exits 0"
         Assert-Jac (-not (Test-Path -LiteralPath $exe) -and -not (Test-Path -LiteralPath $marker)) "$sh uninstall removed jac.exe and marker"
         Assert-Jac (@(Get-TestPathEntry | Where-Object { $_ -eq $dir }).Count -eq 0) "$sh uninstall removed PATH entry"
+        Assert-Jac ((Get-TestPathText) -ceq $seedPath) "$sh uninstall left the rest of PATH as written"
+        Assert-Jac (-not (Test-Path -LiteralPath (Split-Path -Parent $dir))) "$sh uninstall removed its empty folders"
         $r = Invoke-Shell $sh @('-File', $installer, '-Uninstall')
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'No Jac installation found') "$sh second uninstall is a no-op"
         Assert-Jac (-not (Test-Path -LiteralPath "$mirror\auth-seen.txt")) "$sh GITHUB_TOKEN never sent to the mirror"
