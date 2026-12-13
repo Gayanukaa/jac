@@ -17,6 +17,7 @@ import from tests.support { jac_command, TESTS_DIR }
 import from jaclang.compiler.backends.native.native_link {
     NativeLinkError,
     NativeLinkJob,
+    PE_EXE_MANIFEST,
     link_native,
     macho_stub_symbols,
     musl_runtime,
@@ -69,6 +70,29 @@ def _pe_import_dlls(raw: bytes) -> list[str] {
     return dlls;
 }
 
+"""The manifest Windows reads at process start: resource type 24, id 1."""
+def _pe_manifest(raw: bytes) -> bytes {
+    e_lfanew = struct.unpack_from("<I", raw, 0x3C)[0];
+    table = e_lfanew + 24 + struct.unpack_from("<H", raw, e_lfanew + 20)[0];
+    for i in range(struct.unpack_from("<H", raw, e_lfanew + 6)[0]) {
+        (name, _vsize, vaddr, _rawsize, base) = struct.unpack_from(
+            "<8sIIII", raw, table + i * 40
+        );
+        if name.rstrip(b"\x00") != b".rsrc" {
+            continue;
+        }
+        at = 0;
+        for want in (24, 1, 0x409) {
+            (ident, child) = struct.unpack_from("<II", raw, base + at + 16);
+            assert ident == want , f"resource id {ident}, expected {want}";
+            at = child & 0x7FFFFFFF;
+        }
+        (rva, size) = struct.unpack_from("<II", raw, base + at);
+        return raw[base + rva - vaddr:base + rva - vaddr + size];
+    }
+    return b"";
+}
+
 test "a Windows executable cross-links with import libraries for its DLLs" {
     with tempfile.TemporaryDirectory() as work {
         out = os.path.join(work, "pe_smoke.exe");
@@ -96,6 +120,7 @@ test "a Windows executable cross-links with import libraries for its DLLs" {
         dlls = [d.lower() for d in _pe_import_dlls(raw)];
         assert "ucrtbase.dll" in dlls , dlls;
         assert "kernel32.dll" in dlls , dlls;
+        assert _pe_manifest(raw) == PE_EXE_MANIFEST.encode() , _pe_manifest(raw);
     }
 }
 

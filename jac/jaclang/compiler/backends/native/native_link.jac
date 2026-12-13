@@ -2,6 +2,7 @@ import hashlib;
 import os;
 import re;
 import shutil;
+import struct;
 import sys;
 import tempfile;
 
@@ -33,6 +34,22 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
      PE_LINK_MACHINE: dict[str, str] = {"x86_64": "x64", "aarch64": "arm64"},
      PE_EXE_ENTRY: str = "_jac_win_start",
      PE_DLL_ENTRY: str = "__jac_dll_main",
+     PE_EXE_MANIFEST: str = (
+         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+         + '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">\n'
+         + '<compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">\n'
+         + '<application>\n'
+         + '<supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>\n'
+         + '</application>\n'
+         + '</compatibility>\n'
+         + '<application xmlns="urn:schemas-microsoft-com:asm.v3">\n'
+         + '<windowsSettings>\n'
+         + '<longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">'
+         + 'true</longPathAware>\n'
+         + '</windowsSettings>\n'
+         + '</application>\n'
+         + '</assembly>\n'
+     ),
      WIN_IR_FLOORS: dict[str, tuple[str, str]] = {
          "zstd.dll": (
              "win_zstd.ll",
@@ -161,6 +178,8 @@ def _win_ir_object(ir: str, triple: str) -> bytes;
 def _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]);
 
 def _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes];
+
+def pe_manifest_res -> bytes;
 
 def _link_pe(job: NativeLinkJob, work: str) -> list[str];
 

@@ -612,6 +612,8 @@ test "PE dll has IMAGE_FILE_DLL, export directory, and a non-zero entry" {
         # Data directory 0 = export table.
         (exp_rva, exp_sz) = struct.unpack_from("<II", raw, opt + 112);
         assert exp_sz > 0 , "no export directory";
+        # Data directory 2 = resources; the manifest belongs to exes only.
+        assert struct.unpack_from("<II", raw, opt + 128) == (0, 0) , "dll has resources";
         # A C program linked against the dll loads it by this recorded name.
         n_sect = struct.unpack_from("<H", raw, e_lfanew + 6)[0];
         sect = opt + struct.unpack_from("<H", raw, e_lfanew + 20)[0];

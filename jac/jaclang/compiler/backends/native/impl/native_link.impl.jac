@@ -569,6 +569,15 @@ impl _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]) {
     }
 }
 
+impl pe_manifest_res -> bytes {
+    xml = PE_EXE_MANIFEST.encode("ascii");
+    head = "<IIHHHHIHHII";
+    return struct.pack(head, 0, 32, 0xFFFF, 0, 0xFFFF, 0, 0, 0, 0, 0, 0)
+        + struct.pack(head, len(xml), 32, 0xFFFF, 24, 0xFFFF, 1, 0, 0x30, 0x409, 0, 0)
+        + xml
+        + bytes(-len(xml) % 4);
+}
+
 impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
     arch = triple_arch_of(job.triple);
     machine = PE_MACHINE.get(arch);
@@ -596,6 +605,11 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
         }
     } else {
         args.append(f"/entry:{PE_EXE_ENTRY}");
+        manifest = os.path.join(work, "manifest.res");
+        with open(manifest, "wb") as f {
+            f.write(pe_manifest_res());
+        }
+        args.append(manifest);
     }
     by_dll: dict[str, list[str]] = {};
     for sym in _undefined_symbols(objects) {
