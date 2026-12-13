@@ -314,7 +314,7 @@ jobs:
           jac build hello.jac --native --target-triple "$TARGET" -o hello.exe
           jac build excepts.jac --native --target-triple "$TARGET" -o excepts.exe
           jac build probelib.jac --native --lib --target-triple "$TARGET" -o probelib.dll
-          cp hello.exe excepts.exe probelib.dll "$RUNNER_TEMP/pe/"
+          cp hello.exe excepts.exe probelib.dll probelib.lib uselib.c "$RUNNER_TEMP/pe/"
 
       # PE C floors: zlib/bz2/zstd/rand_s from IR floors, sqlite3 from winsqlite3.
       - name: Cross-build the C-floor fixtures
@@ -351,8 +351,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: windows-latest }
-          - { arch: aarch64, runner: windows-11-arm }
+          - { arch: x86_64, runner: windows-latest, vcarch: x64 }
+          - { arch: aarch64, runner: windows-11-arm, vcarch: arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     defaults:
@@ -448,6 +448,19 @@ jobs:
           lib.jac_release(p)
           print("ctypes: jadd, name_length, greet ok")
           EOF
+
+      # --lib also writes the import library a C program links against.
+      - name: Link a C program against probelib.lib with MSVC
+        working-directory: pe
+        shell: cmd
+        env:
+          VCARCH: ${{ matrix.vcarch }}
+        run: |
+          set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+          for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" %VCARCH% || exit /b 1
+          cl /nologo /W3 uselib.c probelib.lib /Fe:uselib.exe || exit /b 1
+          uselib.exe || exit /b 1
 
       - name: List PE imports
         working-directory: pe
