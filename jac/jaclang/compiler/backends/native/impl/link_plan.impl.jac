@@ -1266,8 +1266,13 @@ impl link_artifact(
     }
     soname = os.path.basename(output_path);
     action_digest = inputs.digest(plan.plan_digest(), kind.value, soname);
+    import_lib = (
+        os.path.splitext(output_path)[0] + ".lib"
+            if is_windows and shared and plan.library_api
+            else ""
+    );
     reused = _reuse_artifact(plan, output_path, action_digest);
-    if reused is not None {
+    if reused is not None and (not import_lib or os.path.exists(import_lib)) {
         plan.prog.native_units().note_link(True);
         return reused;
     }
@@ -1294,6 +1299,7 @@ impl link_artifact(
         needed_libs=inputs.needed_libs,
         symbol_lib_map=inputs.symbol_lib_map,
         export_symbols=inputs.export_symbols,
+        import_lib=import_lib,
         archive_symbols={
             sym
             for (sym, raw) in clib_symbol_lib.items()

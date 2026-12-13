@@ -654,6 +654,32 @@ test "a PE dll built through link_artifact keeps its entry point through optimiz
 }
 
 
+test "a PE library build writes the import library a C linker needs" {
+    prev = push_native_target("x86_64-pc-windows-msvc");
+    try {
+        (_prog, plan, _opts) = plan_shared(FIXTURE, "x86_64-pc-windows-msvc");
+        plan.library_api = True;
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d {
+            out = os.path.join(d, "libshared_export.dll");
+            implib = Path(d, "libshared_export.lib");
+            link_artifact(plan, out, ArtifactKind.SHARED);
+            lib = implib.read_bytes();
+            assert lib.startswith(b"!<arch>\n") , lib[:8];
+            assert b"libshared_export.dll" in lib;
+            for sym in plan.pub_exports() {
+                assert b"__imp_" + sym.encode() in lib , sym;
+            }
+            # An up-to-date dll is reused; a deleted import library is not.
+            implib.unlink();
+            link_artifact(plan, out, ArtifactKind.SHARED);
+            assert implib.exists();
+        }
+    } finally {
+        pop_native_target(prev);
+    }
+}
+
+
 # ─── CLI shared-init regression ──────────────────────────────────────────────
 # The test helpers above build `__jac_shared_init` through the link plan's
 # glue, which names each unit's initializer from its interface. The old

@@ -290,6 +290,11 @@ impl native_build(
     } elif shared {
         console.print(f"  Shared library written to {output} ({file_size} bytes).");
         console.print(f"  Class layout written to {output}.layout.json.");
+        if is_windows {
+            console.print(
+                f"  Import library written to {os.path.splitext(output)[0]}.lib."
+            );
+        }
         console.print(f"  Plan digest: {result.plan_digest[:16]}");
         console.print(
             "  Load it from C/ctypes (dlopen + dlsym); the C ABI surface is the "

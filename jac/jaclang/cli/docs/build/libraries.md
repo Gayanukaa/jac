@@ -83,8 +83,10 @@ def:pub point_sum(p: Point) -> int { return p.x + p.y; }
 ```bash
 jac build --native mathlib.jac --lib                    # → ./libmathlib.so
 jac build --native mathlib.jac --lib --target macos     # → ./libmathlib.dylib
-jac build --native mathlib.jac --lib --target windows   # → ./libmathlib.dll
+jac build --native mathlib.jac --lib --target windows   # → ./libmathlib.dll + ./libmathlib.lib
 ```
+
+The Windows build also writes `libmathlib.lib`, the import library a C or C++ program links against (`cl main.c libmathlib.lib`).
 
 Load it like any other shared library -- here from Python via `ctypes`:
 

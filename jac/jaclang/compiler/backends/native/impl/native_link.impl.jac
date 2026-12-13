@@ -670,8 +670,9 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
         "/debug:symtab" if env_symmap_requested() else "/debug:none",
         "/opt:ref"
     ];
+    export_lib = os.path.join(work, "export.lib");
     if job.shared {
-        args += ["/dll", f"/entry:{PE_DLL_ENTRY}"];
+        args += ["/dll", f"/entry:{PE_DLL_ENTRY}", f"/implib:{export_lib}"];
         for sym in job.export_symbols {
             args.append(f"/export:{sym}");
         }
@@ -707,6 +708,9 @@ impl _link_pe(job: NativeLinkJob, work: str) -> list[str] {
     _pe_check_crt(out);
     if out != job.output_path {
         shutil.move(out, job.output_path);
+    }
+    if job.import_lib {
+        shutil.move(export_lib, job.import_lib);
     }
     return warnings;
 }

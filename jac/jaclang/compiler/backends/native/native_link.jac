@@ -94,6 +94,7 @@ obj NativeLinkJob {
         needed_libs: list[str] = [],
         symbol_lib_map: dict[str, str] = {},
         export_symbols: list[str] = [],
+        import_lib: str = "",
         archive_symbols: set[str] = set(),
         static_musl: bool = False;
 }
