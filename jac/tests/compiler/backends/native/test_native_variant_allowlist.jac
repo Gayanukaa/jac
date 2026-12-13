@@ -28,6 +28,7 @@ glob ALLOWED: dict[str, str] = {
          "_termios_native.linux.jac": "struct termios layout (tcflag_t width, NCCS), the c_cc indices and TIOCGWINSZ per libc",
          "signal.darwin.jac": "the SIG* numbers each libc has its own way",
          "signal.linux.jac": "the SIG* numbers each libc has its own way",
+         "signal.windows.jac": "the SIG* numbers each libc has its own way",
          "subprocess.linux.jac": "posix_spawn subprocesses exist only on Linux so far",
          "_zlib_abi.windows.jac": "z_stream under Windows' 32-bit long, another layout class",
          "_csprng_native.windows.jac": "Windows ships no libcrypto; secrets and uuid read ucrtbase rand_s",

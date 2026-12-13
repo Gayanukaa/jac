@@ -19,11 +19,15 @@ stdout/stderr capture, `stderr=STDOUT` merge, `env` replacement, `cwd`,
 `CompletedProcess.check_returncode`, `TimeoutExpired`, and a `Popen`
 terminated with SIGTERM (returncode -15 on both lanes). The na
 implementation spawns the child through `posix_spawnp` with file actions.
+
+`signal_probe_windows.jac` is the signal contract for Windows, whose CPython
+has seven signals and no `alarm` or `pthread_sigmask`; it runs only there.
 """
 
 import from tests.support { na_run, same_lines, sv_run }
 
 import os;
+import sys;
 import from pathlib { Path }
 
 glob FIXTURES = str(Path(__file__).resolve().parent / "fixtures");
@@ -32,6 +36,17 @@ test "native signal answers what CPython's signal answers" {
     (sv_out, _sv_err) = sv_run(os.path.join(FIXTURES, "signal_probe.jac"));
     (na_out, _na_err) = na_run(os.path.join(FIXTURES, "signal_probe.jac"));
     same_lines(sv_out, na_out, "signal");
+}
+
+test "windows signal answers what CPython's signal answers" {
+    if sys.platform != "win32" {
+        testskip("the fixture imports SIGBREAK, which only Windows CPython has");
+    } else {
+        src = os.path.join(FIXTURES, "signal_probe_windows.jac");
+        (sv_out, _sv_err) = sv_run(src);
+        (na_out, _na_err) = na_run(src);
+        same_lines(sv_out, na_out, "signal");
+    }
 }
 
 test "native subprocess answers what CPython's subprocess answers" {

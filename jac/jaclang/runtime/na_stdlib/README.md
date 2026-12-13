@@ -988,6 +988,14 @@ native layout records the emitted name separately from its source-level key.
   `default_int_handler` is exported but not installed on `SIGINT`, so Ctrl-C
   terminates the process rather than raising `KeyboardInterrupt`;
   `sigwait`/`sigwaitinfo`/`setitimer`/`getitimer` are not provided.
+  Windows has `signal.windows.jac` + `_csignal_native.jac` (ISO C `signal`
+  and `raise`, all ucrtbase has): CPython's Windows surface, which is the
+  seven signals ucrtbase knows plus `CTRL_C_EVENT`/`CTRL_BREAK_EVENT`, and
+  no `alarm`, `pause` or `pthread_sigmask`. `raise_signal` checks the number
+  first because ucrtbase `raise` ends the process on one it does not know,
+  and the trampoline re-installs itself because ucrtbase resets a handler
+  to the default before running it. A Ctrl-C or Ctrl-Break handler runs on
+  the thread Windows starts for the console event, not on the main thread.
   Pinned sv<->na congruent by `test_native_signal_subprocess.jac`.
 
 - **`fcntl.jac`** (Mechanism F) + **`_fcntl_native.linux.jac`** /
