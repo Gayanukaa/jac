@@ -16,7 +16,6 @@ tests/runtimelib/test_serve_client.jac x-jac-idempotency-key its SqliteOutboxSto
 tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
 tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows does not store
 jaclang/compiler/tests/test_prim_equivalence.jac [tty its Python reference imports termios, which Windows lacks
-jaclang/compiler/tests/test_prim_equivalence.jac [gettext native gettext calls nl_langinfo, which ucrtbase.dll lacks
 jaclang/compiler/tests/test_prim_equivalence_2.jac [time] its Python reference calls time.clock_gettime_ns, which Windows lacks
 jaclang/compiler/tests/test_prim_equivalence_2.jac [os.path native paths use / by design (win_floor.c getcwd, realpath); Python's use \
 jaclang/compiler/tests/test_prim_equivalence_2.jac [gzip Windows CPython 3.14 uses zlib-ng; its level 1 and 6 streams differ from zlib's
