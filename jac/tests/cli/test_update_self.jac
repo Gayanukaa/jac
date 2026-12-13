@@ -18,6 +18,7 @@ import from jaclang.cli.commands { project as cmds }
 import from jaclang.dist.fused.trailer { MAGIC, build_trailer }
 import from jaclang.dist.fused_binary { linked_source_dir }
 import from jaclang.dist.self_update {
+    install_command,
     platform_triple,
     release_asset,
     update_self,
@@ -229,6 +230,15 @@ test "asset match takes the windows binary, never a .exe look-alike" {
         and win[1] == "2.3.1";
     exe = [{"name": "jac-2.3.1-windows-x86_64.exe"}];
     assert release_asset(exe, "windows", "x86_64") is None;
+}
+
+
+test "the reinstall hint names the installer the host can run" {
+    scripts = "https://raw.githubusercontent.com/jaseci-labs/jaseci/main/scripts";
+    assert install_command("linux") == f"curl -fsSL {scripts}/install.sh | bash";
+    assert install_command("macos") == install_command("linux");
+    assert install_command("windows")
+        == f'powershell -ExecutionPolicy ByPass -c "irm {scripts}/install.ps1 | iex"';
 }
 
 

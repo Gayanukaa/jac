@@ -20,4 +20,6 @@ def _fetch_text(url: str) -> (str | None);
 
 def _sidecar_digest(url: str) -> (str | None);
 
+def install_command(plat: str) -> str;
+
 def update_self(release: str, current: str, verbose: bool) -> int;

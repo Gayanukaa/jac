@@ -64,6 +64,17 @@ impl _sidecar_digest(url: str) -> (str | None) {
     return None;
 }
 
+impl install_command(plat: str) -> str {
+    scripts = f"https://raw.githubusercontent.com/{SELF_UPDATE_REPO}/main/scripts";
+    if plat == "windows" {
+        return (
+            'powershell -ExecutionPolicy ByPass -c "irm '
+            f'{scripts}/install.ps1 | iex"'
+        );
+    }
+    return f"curl -fsSL {scripts}/install.sh | bash";
+}
+
 impl update_self(release: str, current: str, verbose: bool) -> int {
     triple = platform_triple();
     if triple is None {
@@ -84,9 +95,7 @@ impl update_self(release: str, current: str, verbose: bool) -> int {
             "jac update --self only updates the self-contained jac binary.",
             hint=(
                 "This session is not running from one (a plain interpreter or "
-                "a source checkout). Refresh with: curl -fsSL "
-                f"https://raw.githubusercontent.com/{SELF_UPDATE_REPO}/main/"
-                "scripts/install.sh | bash"
+                f"a source checkout). Refresh with: {install_command(plat)}"
             )
         );
         return 1;
@@ -120,9 +129,8 @@ impl update_self(release: str, current: str, verbose: bool) -> int {
         console.error(
             "jac update --self only updates installs managed by the Jac installer.",
             hint=(
-                "Install or reinstall with: curl -fsSL "
-                f"https://raw.githubusercontent.com/{SELF_UPDATE_REPO}/main/"
-                "scripts/install.sh | bash. Use your system package manager to "
+                f"Install or reinstall with: {install_command(plat)}. "
+                "Use your system package manager to "
                 "update Jac installations owned by another manager."
             )
         );
