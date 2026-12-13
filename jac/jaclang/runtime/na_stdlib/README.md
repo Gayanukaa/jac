@@ -1187,13 +1187,16 @@ native layout records the emitted name separately from its source-level key.
   `python_revision`, and `system_alias`/`node`'s socket fallback are not
   provided.
 - **`errno.<os>.jac`** (Mechanism B, per-OS variant module -- the resolver's
-  `<name>.<os>.jac` probe picks `errno.linux.jac` or `errno.darwin.jac`) --
+  `<name>.<os>.jac` probe picks `errno.linux.jac`, `errno.darwin.jac` or
+  `errno.windows.jac`) --
   the CPython `errno` constant surface: every `E*` the platform's
   `<errno.h>` defines (value-aliased pairs like `EAGAIN`/`EWOULDBLOCK`,
   `EDEADLK`/`EDEADLOCK`, `ENOTSUP`/`EOPNOTSUPP` included) plus the
   `errorcode` reverse map built in CPython's `errnomodule.c` insertion order,
-  so aliased codes resolve to the same name CPython reports. SCOPE: Linux
-  and Darwin tables only; no `strerror`-style message lookup is exported
+  so aliased codes resolve to the same name CPython reports. The Windows
+  table is CPython's there: the socket names carry their Winsock values
+  (`EADDRINUSE` is 10048) and the `WSA*` names exist. SCOPE: Linux, Darwin
+  and Windows tables only; no `strerror`-style message lookup is exported
   (`os.strerror` stays a compiler intercept).
 
 The syscall-backed `os` / `os.path` entry points (`makedirs`, `realpath`,

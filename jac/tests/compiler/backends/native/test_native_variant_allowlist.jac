@@ -32,7 +32,8 @@ glob ALLOWED: dict[str, str] = {
          "_zlib_abi.windows.jac": "z_stream under Windows' 32-bit long, another layout class",
          "_csprng_native.windows.jac": "Windows ships no libcrypto; secrets and uuid read ucrtbase rand_s",
          "errno.darwin.jac": "errno's names and values as CPython exposes them per platform",
-         "errno.linux.jac": "errno's names and values as CPython exposes them per platform"
+         "errno.linux.jac": "errno's names and values as CPython exposes them per platform",
+         "errno.windows.jac": "errno's names and values as CPython exposes them per platform"
      };
 
 test "the bundled stdlib's per-target files are exactly the allowed ones" {
