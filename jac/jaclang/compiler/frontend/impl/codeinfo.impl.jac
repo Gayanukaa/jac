@@ -165,6 +165,7 @@ impl _reserved_c_symbols -> frozenset[str] {
         "atof atoi atol atoll strtod strtof strtold strtol strtoll strtoul strtoull "
         "rand srand "
         "rand_s "
+        "GetACP GetComputerNameExW RtlGetVersion WideCharToMultiByte "
         "aligned_alloc calloc free malloc realloc posix_memalign malloc_size "
         "malloc_usable_size "
         "abort atexit at_quick_exit exit _exit _Exit quick_exit getenv setenv "
