@@ -195,6 +195,9 @@ function Write-JacUserPathText([string]$Text) {
     $key = Open-JacPathKey
     try {
         $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+        # Keep a REG_SZ PATH as REG_SZ, so its %VAR% text never starts to expand.
+        $sz = [Microsoft.Win32.RegistryValueKind]::String
+        if ($key.GetValueNames() -contains 'Path' -and $key.GetValueKind('Path') -eq $sz) { $kind = $sz }
         $key.SetValue('Path', $Text, $kind)
     } finally { $key.Close() }
     if ((Get-JacPathKeyName) -eq 'Environment') { Send-JacEnvironmentChange }

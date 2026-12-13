@@ -193,6 +193,10 @@ function Get-TestPathText {
     try { [string]$k.GetValue('Path', '', $noExpand) } finally { $k.Close() }
 }
 function Get-TestPathEntry { @((Get-TestPathText) -split ';' | Where-Object { $_ }) }
+function Get-TestPathKind {
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($testKey)
+    try { [string]$k.GetValueKind('Path') } finally { $k.Close() }
+}
 
 try {
     foreach ($sh in $Shells) {
@@ -211,7 +215,8 @@ try {
         Assert-Jac ($r.Code -ne 0 -and $r.Out -match 'JAC_INSTALL_REPO must be owner/name') "$sh bad JAC_INSTALL_REPO fails"
 
         $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($testKey)
-        $k.SetValue('Path', $seedPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        # REG_SZ, as SetEnvironmentVariable writes it: the kind must survive.
+        $k.SetValue('Path', $seedPath, [Microsoft.Win32.RegistryValueKind]::String)
         $k.Close()
         $r = Invoke-Shell $sh @('-File', $installer)
         Assert-Jac ($r.Code -eq 0) "$sh -File install exits 0"
@@ -223,6 +228,7 @@ try {
         $parts = Get-TestPathEntry
         Assert-Jac (@($parts | Where-Object { $_ -eq $dir }).Count -eq 1) "$sh PATH entry added once"
         Assert-Jac ((Get-TestPathText) -ceq "$dir;$seedPath") "$sh install only prepends to PATH"
+        Assert-Jac ((Get-TestPathKind) -eq 'String') "$sh install keeps PATH as REG_SZ"
         $v = Get-JacVersion $exe
         Assert-Jac ($LASTEXITCODE -eq 0 -and $v -match [regex]::Escape($ver)) "$sh installed jac.exe --version"
 
@@ -278,6 +284,7 @@ try {
         Assert-Jac (-not (Test-Path -LiteralPath $exe) -and -not (Test-Path -LiteralPath $marker)) "$sh uninstall removed jac.exe and marker"
         Assert-Jac (@(Get-TestPathEntry | Where-Object { $_ -eq $dir }).Count -eq 0) "$sh uninstall removed PATH entry"
         Assert-Jac ((Get-TestPathText) -ceq $seedPath) "$sh uninstall left the rest of PATH as written"
+        Assert-Jac ((Get-TestPathKind) -eq 'String') "$sh uninstall keeps PATH as REG_SZ"
         Assert-Jac (-not (Test-Path -LiteralPath (Split-Path -Parent $dir))) "$sh uninstall removed its empty folders"
         $r = Invoke-Shell $sh @('-File', $installer, '-Uninstall')
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'No Jac installation found') "$sh second uninstall is a no-op"
