@@ -53,7 +53,7 @@ tests/compiler/test_selfhost_rebuild.jac cold its child script imports the POSIX
 tests/compiler/backends/native/test_native_gc.jac * every test measures RSS with /usr/bin/time
 tests/compiler/backends/native/test_native_glob_init_order.jac walk its units use synthetic /units/ paths; realpath makes a dep D:\units\..., so no unit matches
 tests/compiler/backends/native/test_native_glob_init_order.jac computes its units use synthetic /units/ paths; realpath makes a dep D:\units\..., so no unit matches
-tests/compiler/backends/native/test_native_signal_subprocess.jac * its fixtures import signal.alarm and SIGPIPE, which Windows CPython lacks
+tests/compiler/backends/native/test_native_signal_subprocess.jac native its two POSIX fixtures import signal.alarm and SIGPIPE, which Windows CPython lacks
 tests/compiler/backends/native/test_native_os_path.jac isfile its fixture writes under /tmp and runs `mkdir -p` through os.system
 tests/compiler/backends/native/test_lld_link.jac ssl.dll its COFF object comes from a jitdefault target machine, which is ELF on a Windows host
 tests/compiler/backends/native/test_shared_lib.jac opaque JITs PE glue in a bare MCJIT engine, which cannot bind __ucrt_ names or the setjmp asm
