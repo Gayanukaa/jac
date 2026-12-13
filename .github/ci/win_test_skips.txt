@@ -15,7 +15,6 @@ tests/runtimelib/test_outbox.jac sv_client.register_test_client its SqliteOutbox
 tests/runtimelib/test_serve_client.jac x-jac-idempotency-key its SqliteOutboxStore stays open after use_store(None), and Windows cannot delete an open outbox.sqlite (WinError 32)
 tests/cli/test_update_self.jac readonly needs os.geteuid and a chmod 0o555 directory, which Windows does not enforce
 tests/cli/test_update_self.jac atomically asserts 0o755 mode bits, which Windows does not store
-tests/compiler/test_iface_cache.jac empty mkdtemp() gives the 8.3 short %TEMP% path, but the test looks the dep up by its long realpath
 jaclang/compiler/tests/test_prim_equivalence.jac [tty its Python reference imports termios, which Windows lacks
 jaclang/compiler/tests/test_prim_equivalence.jac [gettext native gettext calls nl_langinfo, which ucrtbase.dll lacks
 jaclang/compiler/tests/test_prim_equivalence_2.jac [time] its Python reference calls time.clock_gettime_ns, which Windows lacks
