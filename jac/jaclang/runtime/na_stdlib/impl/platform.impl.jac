@@ -174,6 +174,8 @@ impl platform(aliased: bool = False, terse: bool = False) -> str {
         );
     } elif terse {
         result = _platform_join([system, release]);
+    } elif system == "Windows" {
+        result = _platform_join([system, release, u.version, "SP0"]);
     } else {
         (bits, linkage) = architecture();
         result = _platform_join([system, release, machine, processor, bits, linkage]);

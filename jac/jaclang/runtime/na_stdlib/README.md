@@ -1159,7 +1159,16 @@ native layout records the emitted name separately from its source-level key.
   `platform()` reproduces CPython's join rules: `machine == processor` drops
   the processor, Darwin reports `macOS-<sw_vers>` and the generic branch,
   Linux reports `...-with-glibc<ver>` (and ignores `terse`, as CPython does).
-  SCOPE/divergences: glibc-Linux and Darwin only (on musl the
+  Windows has no `uname`, so `_platform_native.windows.jac` reads the version
+  and product type from `RtlGetVersion`, the host name from
+  `GetComputerNameExW` (as CPython's `socket.gethostname` does) and the
+  machine and processor from the `PROCESSOR_*` environment variables
+  (CPython's fallback when WMI is not available). `release` follows CPython's
+  client and server tables from Windows 10 on, `architecture` answers
+  `('64bit', 'WindowsPE')`, `libc_ver` answers `('', '')`, and `platform()`
+  reports `Windows-<release>-<version>-SP0`: Windows 10 and later have no
+  service packs.
+  SCOPE/divergences: glibc-Linux, Darwin and Windows only (on musl the
   `gnu_get_libc_version` extern fails to link, and `libc_ver` hardcodes
   `("glibc", <host glibc>)`); `uname()` returns an archetype, not a
   namedtuple -- field access matches, indexing/iteration/`repr` do not;

@@ -19,6 +19,7 @@ glob ALLOWED: dict[str, str] = {
          "_locale_native.linux.jac": "the LC_* ids and CODESET each libc numbers its own way",
          "_platform_native.darwin.jac": "utsname field widths and the libc version query",
          "_platform_native.linux.jac": "utsname field widths and the libc version query",
+         "_platform_native.windows.jac": "Windows has no uname or libc version; it asks ntdll, kernel32 and PROCESSOR_* instead",
          "_signal_native.darwin.jac": "the SIG* numbers and the signal-description text each libc has its own way",
          "_signal_native.linux.jac": "the SIG* numbers and the signal-description text each libc has its own way",
          "_subprocess_native.linux.jac": "posix_spawn subprocesses exist only on Linux so far",

@@ -19,7 +19,6 @@ tests/compiler/test_iface_cache.jac normalizes os.path.relpath(dep) has no relat
 tests/compiler/test_iface_cache.jac empty mkdtemp() gives the 8.3 short %TEMP% path, but the test looks the dep up by its long realpath
 jaclang/compiler/tests/test_graph_fragment_equivalence.jac topology the %TEMP% fixture copy and jaclang sit on different drives, and the output mirrors one drive
 jaclang/compiler/tests/test_prim_equivalence.jac [tty its Python reference imports termios, which Windows lacks
-jaclang/compiler/tests/test_prim_equivalence.jac [platform native platform calls gnu_get_libc_version, which ucrtbase.dll lacks
 jaclang/compiler/tests/test_prim_equivalence.jac [gettext native gettext calls nl_langinfo, which ucrtbase.dll lacks
 jaclang/compiler/tests/test_prim_equivalence_2.jac [time] its Python reference calls time.clock_gettime_ns, which Windows lacks
 jaclang/compiler/tests/test_prim_equivalence_2.jac [os.path native paths use / by design (win_floor.c getcwd, realpath); Python's use \
