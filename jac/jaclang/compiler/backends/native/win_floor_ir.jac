@@ -36,7 +36,12 @@ glob WIN_FLOOR_KERNEL32: list[str] = [
          "DeleteFileW",
          "RemoveDirectoryW",
          "FindFirstFileW",
-         "FindClose"
+         "FindClose",
+         "CreateIoCompletionPort",
+         "PostQueuedCompletionStatus",
+         "GetQueuedCompletionStatus",
+         "WaitForMultipleObjects",
+         "GetCurrentThreadId"
      ],
      WIN_FLOOR_IR: str = r"""
 %struct.ucrt_stat64 = type { i32, i16, i16, i16, i16, i16, i32, i64, i64, i64, i64 }
@@ -59,6 +64,11 @@ $"??_C@_06PFLEPMKG@?4UTF?98?$AA@" = comdat any
 $"??_C@_0M@DPNKMMOG@USERPROFILE?$AA@" = comdat any
 
 @stdout = dso_local local_unnamed_addr global ptr null, align 8
+@close_owner = internal global i32 0, align 4
+@close_port = internal unnamed_addr global ptr null, align 8
+@close_thread_count = internal unnamed_addr global i32 0, align 4
+@close_threads = internal global [8 x ptr] zeroinitializer, align 16
+@close_queued = internal global i32 0, align 4
 @"??_C@_00CNPNBAHC@?$AA@" = linkonce_odr dso_local unnamed_addr constant [1 x i8] zeroinitializer, comdat, align 1
 @"??_C@_08JMMIJEMM@USERNAME?$AA@" = linkonce_odr dso_local unnamed_addr constant [9 x i8] c"USERNAME\00", comdat, align 1
 @"??_C@_03JCIJEFNJ@UTC?$AA@" = linkonce_odr dso_local unnamed_addr constant [4 x i8] c"UTC\00", comdat, align 1
@@ -1602,6 +1612,184 @@ define dso_local range(i32 -1, 1) i32 @symlink(ptr noundef %0, ptr noundef %1) l
 
 declare dso_local i8 @CreateSymbolicLinkW(ptr noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
 
+define dso_local i32 @__jac_close_later(i32 noundef %0) local_unnamed_addr #0 {
+  %2 = tail call i32 @GetCurrentThreadId() #10
+  %3 = load atomic i32, ptr @close_owner acquire, align 4
+  %4 = icmp eq i32 %3, %2
+  br i1 %4, label %26, label %5
+
+5:                                                ; preds = %1
+  %6 = cmpxchg ptr @close_owner, i32 0, i32 %2 acq_rel acquire, align 4
+  %7 = extractvalue { i32, i1 } %6, 1
+  br i1 %7, label %8, label %42
+
+8:                                                ; preds = %5
+  %9 = tail call ptr @CreateIoCompletionPort(ptr noundef nonnull inttoptr (i64 -1 to ptr), ptr noundef null, i64 noundef 0, i32 noundef 8) #10
+  store ptr %9, ptr @close_port, align 8
+  %10 = icmp ne ptr %9, null
+  %11 = load i32, ptr @close_thread_count, align 4
+  %12 = icmp ult i32 %11, 8
+  %13 = select i1 %10, i1 %12, i1 false
+  br i1 %13, label %14, label %28
+
+14:                                               ; preds = %8, %17
+  %15 = tail call ptr @CreateThread(ptr noundef null, i64 noundef 0, ptr noundef nonnull @close_main, ptr noundef null, i32 noundef 0, ptr noundef null) #10
+  %16 = icmp eq ptr %15, null
+  br i1 %16, label %26, label %17
+
+17:                                               ; preds = %14
+  %18 = load i32, ptr @close_thread_count, align 4
+  %19 = add i32 %18, 1
+  store i32 %19, ptr @close_thread_count, align 4
+  %20 = zext i32 %18 to i64
+  %21 = getelementptr inbounds nuw [8 x ptr], ptr @close_threads, i64 0, i64 %20
+  store ptr %15, ptr %21, align 8
+  %22 = load ptr, ptr @close_port, align 8
+  %23 = icmp ne ptr %22, null
+  %24 = icmp ult i32 %19, 8
+  %25 = and i1 %23, %24
+  br i1 %25, label %14, label %26
+
+26:                                               ; preds = %17, %14, %1
+  %27 = load i32, ptr @close_thread_count, align 4
+  br label %28
+
+28:                                               ; preds = %26, %8
+  %29 = phi i32 [ %27, %26 ], [ %11, %8 ]
+  %30 = icmp eq i32 %29, 0
+  br i1 %30, label %42, label %31
+
+31:                                               ; preds = %28
+  %32 = load atomic i32, ptr @close_queued acquire, align 4
+  %33 = icmp sgt i32 %32, 255
+  br i1 %33, label %42, label %34
+
+34:                                               ; preds = %31
+  %35 = atomicrmw add ptr @close_queued, i32 1 monotonic, align 4
+  %36 = zext i32 %0 to i64
+  %37 = load ptr, ptr @close_port, align 8
+  %38 = tail call i32 @PostQueuedCompletionStatus(ptr noundef %37, i32 noundef 0, i64 noundef %36, ptr noundef null) #10
+  %39 = icmp eq i32 %38, 0
+  br i1 %39, label %40, label %44
+
+40:                                               ; preds = %34
+  %41 = atomicrmw sub ptr @close_queued, i32 1 monotonic, align 4
+  br label %42
+
+42:                                               ; preds = %28, %31, %5, %40
+  %43 = tail call i32 @_close(i32 noundef %0) #10
+  br label %44
+
+44:                                               ; preds = %42, %34
+  %45 = phi i32 [ 0, %34 ], [ %43, %42 ]
+  ret i32 %45
+}
+
+declare dso_local i32 @GetCurrentThreadId() local_unnamed_addr #1
+
+declare dso_local i32 @_close(i32 noundef) local_unnamed_addr #1
+
+declare dso_local ptr @CreateIoCompletionPort(ptr noundef, ptr noundef, i64 noundef, i32 noundef) local_unnamed_addr #1
+
+define internal noundef i32 @close_main(ptr readnone captures(none) %0) #0 {
+  %2 = alloca i32, align 4
+  %3 = alloca i64, align 8
+  %4 = alloca ptr, align 8
+  call void @llvm.lifetime.start.p0(i64 4, ptr nonnull %2) #11
+  call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %3) #11
+  call void @llvm.lifetime.start.p0(i64 8, ptr nonnull %4) #11
+  %5 = load ptr, ptr @close_port, align 8
+  %6 = call i32 @GetQueuedCompletionStatus(ptr noundef %5, ptr noundef nonnull %2, ptr noundef nonnull %3, ptr noundef nonnull %4, i32 noundef -1) #10
+  %7 = icmp ne i32 %6, 0
+  %8 = load i64, ptr %3, align 8
+  %9 = icmp ne i64 %8, -1
+  %10 = select i1 %7, i1 %9, i1 false
+  br i1 %10, label %11, label %22
+
+11:                                               ; preds = %1, %11
+  %12 = phi i64 [ %19, %11 ], [ %8, %1 ]
+  %13 = trunc i64 %12 to i32
+  %14 = call i32 @_close(i32 noundef %13) #10
+  %15 = atomicrmw sub ptr @close_queued, i32 1 release, align 4
+  %16 = load ptr, ptr @close_port, align 8
+  %17 = call i32 @GetQueuedCompletionStatus(ptr noundef %16, ptr noundef nonnull %2, ptr noundef nonnull %3, ptr noundef nonnull %4, i32 noundef -1) #10
+  %18 = icmp ne i32 %17, 0
+  %19 = load i64, ptr %3, align 8
+  %20 = icmp ne i64 %19, -1
+  %21 = select i1 %18, i1 %20, i1 false
+  br i1 %21, label %11, label %22
+
+22:                                               ; preds = %11, %1
+  call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %4) #11
+  call void @llvm.lifetime.end.p0(i64 8, ptr nonnull %3) #11
+  call void @llvm.lifetime.end.p0(i64 4, ptr nonnull %2) #11
+  ret i32 0
+}
+
+declare dso_local i32 @PostQueuedCompletionStatus(ptr noundef, i32 noundef, i64 noundef, ptr noundef) local_unnamed_addr #1
+
+define dso_local void @__jac_close_wait() local_unnamed_addr #0 {
+  %1 = load atomic i32, ptr @close_owner acquire, align 4
+  %2 = tail call i32 @GetCurrentThreadId() #10
+  %3 = icmp eq i32 %1, %2
+  br i1 %3, label %4, label %35
+
+4:                                                ; preds = %0
+  %5 = load i32, ptr @close_thread_count, align 4
+  %6 = icmp eq i32 %5, 0
+  br i1 %6, label %20, label %9
+
+7:                                                ; preds = %9
+  %8 = icmp eq i32 %14, 0
+  br i1 %8, label %20, label %16
+
+9:                                                ; preds = %4, %9
+  %10 = phi i32 [ %13, %9 ], [ 0, %4 ]
+  %11 = load ptr, ptr @close_port, align 8
+  %12 = tail call i32 @PostQueuedCompletionStatus(ptr noundef %11, i32 noundef 0, i64 noundef -1, ptr noundef null) #10
+  %13 = add nuw i32 %10, 1
+  %14 = load i32, ptr @close_thread_count, align 4
+  %15 = icmp ult i32 %13, %14
+  br i1 %15, label %9, label %7
+
+16:                                               ; preds = %7
+  %17 = tail call i32 @WaitForMultipleObjects(i32 noundef %14, ptr noundef nonnull @close_threads, i32 noundef 1, i32 noundef -1) #10
+  %18 = load i32, ptr @close_thread_count, align 4
+  %19 = icmp eq i32 %18, 0
+  br i1 %19, label %20, label %23
+
+20:                                               ; preds = %23, %4, %7, %16
+  store i32 0, ptr @close_thread_count, align 4
+  %21 = load ptr, ptr @close_port, align 8
+  %22 = icmp eq ptr %21, null
+  br i1 %22, label %34, label %32
+
+23:                                               ; preds = %16, %23
+  %24 = phi i64 [ %28, %23 ], [ 0, %16 ]
+  %25 = getelementptr inbounds nuw [8 x ptr], ptr @close_threads, i64 0, i64 %24
+  %26 = load ptr, ptr %25, align 8
+  %27 = tail call i32 @CloseHandle(ptr noundef %26) #10
+  %28 = add nuw nsw i64 %24, 1
+  %29 = load i32, ptr @close_thread_count, align 4
+  %30 = zext i32 %29 to i64
+  %31 = icmp samesign ult i64 %28, %30
+  br i1 %31, label %23, label %20
+
+32:                                               ; preds = %20
+  %33 = tail call i32 @CloseHandle(ptr noundef nonnull %21) #10
+  br label %34
+
+34:                                               ; preds = %32, %20
+  store ptr null, ptr @close_port, align 8
+  store atomic i32 0, ptr @close_owner release, align 4
+  br label %35
+
+35:                                               ; preds = %0, %34
+  ret void
+}
+
+declare dso_local i32 @WaitForMultipleObjects(i32 noundef, ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
+
 define dso_local ptr @opendir(ptr noundef %0) local_unnamed_addr #0 {
   %2 = alloca %struct.ucrt_stat64, align 8
   %3 = alloca [1044 x i8], align 16
@@ -2865,6 +3053,8 @@ declare dso_local ptr @__p___argc() local_unnamed_addr #1
 declare dso_local ptr @__p___wargv() local_unnamed_addr #1
 
 declare dso_local i32 @MultiByteToWideChar(i32 noundef, i32 noundef, ptr noundef, i32 noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
+
+declare dso_local i32 @GetQueuedCompletionStatus(ptr noundef, ptr noundef, ptr noundef, ptr noundef, i32 noundef) local_unnamed_addr #1
 
 declare dso_local ptr @CreateWaitableTimerExW(ptr noundef, ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
 

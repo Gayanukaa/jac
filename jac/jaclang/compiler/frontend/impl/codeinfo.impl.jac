@@ -197,7 +197,7 @@ impl _reserved_c_symbols -> frozenset[str] {
         "pthread_setspecific sched_yield "
         "socket connect send recv shutdown getaddrinfo freeaddrinfo gai_strerror "
         "dlopen dlsym dlclose dlerror "
-        "__jac_win_executable_path "
+        "__jac_win_executable_path __jac_close_later __jac_close_wait "
         "__jac_errno __jac_stdio __jac_platform_id __jac_stat __jac_opendir "
         "__jac_uncaught_exception "
         "__jac_readdir __jac_closedir __jac_dirent_name __jac_at_fdcwd "

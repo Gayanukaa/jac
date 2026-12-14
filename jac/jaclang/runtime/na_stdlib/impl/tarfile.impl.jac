@@ -822,23 +822,31 @@ impl TarFile.extract(member: TarInfo, path: str = "", filter: str = "data") {
     self._check();
     kind: str = filter;
     info = self._filter_member(member, path, kind);
-    self._extract_member(info, os.path.join(path, info.name), True, path);
+    try {
+        self._extract_member(info, os.path.join(path, info.name), True, path);
+    } finally {
+        tar_settle();
+    }
 }
 
 impl TarFile.extractall(path: str = ".", filter: str = "data") {
     self._check();
     kind: str = filter;
     directories: list[TarInfo] = [];
-    member = self.next();
-    while member is not None {
-        info = self._filter_member(member, path, kind);
-        if info.isdir() {
-            directories.append(member);
-        }
-        self._extract_member(
-            info, os.path.join(path, info.name), not info.isdir(), path
-        );
+    try {
         member = self.next();
+        while member is not None {
+            info = self._filter_member(member, path, kind);
+            if info.isdir() {
+                directories.append(member);
+            }
+            self._extract_member(
+                info, os.path.join(path, info.name), not info.isdir(), path
+            );
+            member = self.next();
+        }
+    } finally {
+        tar_settle();
     }
     n: int = len(directories);
     i: int = 0;

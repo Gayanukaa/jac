@@ -36,7 +36,12 @@ test "the floor's new Win32 calls import from kernel32" {
         "CreateHardLinkW",
         "CreateSymbolicLinkW",
         "LoadLibraryExW",
-        "SwitchToThread"
+        "SwitchToThread",
+        "CreateIoCompletionPort",
+        "PostQueuedCompletionStatus",
+        "GetQueuedCompletionStatus",
+        "WaitForMultipleObjects",
+        "GetCurrentThreadId"
     ] {
         assert name in WIN_FLOOR_KERNEL32 , name;
         assert win_import_dll(name, None) == "kernel32.dll" , name;

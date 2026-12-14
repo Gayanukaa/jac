@@ -30,3 +30,6 @@ def:pub tar_link(src: str, dst: str) -> int;
 
 
 def:pub tar_utime(path: str, mtime: int) -> int;
+
+
+def:pub tar_settle -> int;

@@ -31,6 +31,7 @@ glob ALLOWED: dict[str, str] = {
          "signal.windows.jac": "the SIG* numbers each libc has its own way",
          "subprocess.linux.jac": "posix_spawn subprocesses exist only on Linux so far",
          "subprocess.windows.jac": "Windows starts a child with CreateProcessW and pipe handles, not posix_spawn",
+         "_tarfile_native.windows.jac": "antivirus scanning blocks CloseHandle on Windows, so extraction closes files on floor threads",
          "_zlib_abi.windows.jac": "z_stream under Windows' 32-bit long, another layout class",
          "_csprng_native.windows.jac": "Windows ships no libcrypto; secrets and uuid read ucrtbase rand_s",
          "errno.darwin.jac": "errno's names and values as CPython exposes them per platform",

@@ -49,3 +49,7 @@ impl tar_utime(path: str, mtime: int) -> int {
     times = t.to_bytes(8, "little") + t.to_bytes(8, "little");
     return utime(path, times);
 }
+
+impl tar_settle -> int {
+    return 0;
+}

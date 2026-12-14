@@ -699,6 +699,10 @@ native layout records the emitted name separately from its source-level key.
   (`import tarfile; tarfile.open(...)`) because a bare unqualified `open(...)`
   collides with the native builtin `open`; GNU sparse members raise; hard/soft
   links are created via libc `link`/`symlink` when trivial. Native-host only.
+  On Windows, `_tarfile_native.windows.jac` hands each written file's close
+  to floor threads (`__jac_close_later`) and `extract`/`extractall` wait for
+  them before returning: antivirus scanning runs inside `CloseHandle`, and a
+  runtime extraction spent most of its time there.
   Pinned sv<->na congruent by `test_tarfile_equivalence.jac`.
 - **`math.jac`** (#6404, Mechanism B) + **`_math_native.jac`** (FFI floor over
   the host `m`/libm) -- a pure-Jac surface of ~50 CPython-congruent endpoints

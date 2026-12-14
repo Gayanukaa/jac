@@ -123,6 +123,11 @@ int DeleteFileW(const wchar *path);
 int RemoveDirectoryW(const wchar *path);
 HANDLE FindFirstFileW(const wchar *path, void *found);
 int FindClose(HANDLE find);
+HANDLE CreateIoCompletionPort(HANDLE file, HANDLE port, u64 key, u32 threads);
+int PostQueuedCompletionStatus(HANDLE port, u32 bytes, u64 key, void *overlapped);
+int GetQueuedCompletionStatus(HANDLE port, u32 *bytes, u64 *key, void **overlapped, u32 milliseconds);
+u32 WaitForMultipleObjects(u32 count, const HANDLE *handles, int all, u32 milliseconds);
+u32 GetCurrentThreadId(void);
 
 #define CP_UTF8 65001u
 
@@ -634,6 +639,68 @@ int symlink(const char *target, const char *path) {
     free(wide_path);
     free(wide_target);
     return ok ? 0 : -1;
+}
+
+/* Antivirus scans block CloseHandle, so tar extraction closes on threads. */
+#define CLOSE_THREADS 8
+#define CLOSE_QUEUE_MAX 256
+#define CLOSE_STOP ((u64)-1)
+
+static HANDLE close_port;
+static HANDLE close_threads[CLOSE_THREADS];
+static u32 close_thread_count;
+static u32 close_owner;
+static i32 close_queued;
+
+static u32 close_main(void *unused) {
+    (void)unused;
+    u32 bytes;
+    u64 key;
+    void *overlapped;
+    while (GetQueuedCompletionStatus(close_port, &bytes, &key, &overlapped, 0xffffffffu) && key != CLOSE_STOP) {
+        _close((int)key);
+        __atomic_sub_fetch(&close_queued, 1, __ATOMIC_RELEASE);
+    }
+    return 0;
+}
+
+/* Only the thread that started the pool queues on it; others close here. */
+int __jac_close_later(int fd) {
+    u32 self = GetCurrentThreadId();
+    if (__atomic_load_n(&close_owner, __ATOMIC_ACQUIRE) != self) {
+        u32 none = 0;
+        if (!__atomic_compare_exchange_n(&close_owner, &none, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            return _close(fd);
+        }
+        close_port = CreateIoCompletionPort(INVALID_HANDLE, NULL, 0, CLOSE_THREADS);
+        while (close_port && close_thread_count < CLOSE_THREADS) {
+            HANDLE thread = CreateThread(NULL, 0, close_main, NULL, 0, NULL);
+            if (!thread) break;
+            close_threads[close_thread_count++] = thread;
+        }
+    }
+    /* The cap keeps the open descriptors well under the UCRT limit. */
+    if (!close_thread_count || __atomic_load_n(&close_queued, __ATOMIC_ACQUIRE) >= CLOSE_QUEUE_MAX) {
+        return _close(fd);
+    }
+    __atomic_add_fetch(&close_queued, 1, __ATOMIC_RELAXED);
+    if (!PostQueuedCompletionStatus(close_port, 0, (u64)(u32)fd, NULL)) {
+        __atomic_sub_fetch(&close_queued, 1, __ATOMIC_RELAXED);
+        return _close(fd);
+    }
+    return 0;
+}
+
+/* Waits for the calling thread's queued closes, then stops the pool. */
+void __jac_close_wait(void) {
+    if (__atomic_load_n(&close_owner, __ATOMIC_ACQUIRE) != GetCurrentThreadId()) return;
+    for (u32 i = 0; i < close_thread_count; i++) PostQueuedCompletionStatus(close_port, 0, CLOSE_STOP, NULL);
+    if (close_thread_count) WaitForMultipleObjects(close_thread_count, close_threads, 1, 0xffffffffu);
+    for (u32 i = 0; i < close_thread_count; i++) CloseHandle(close_threads[i]);
+    close_thread_count = 0;
+    if (close_port) CloseHandle(close_port);
+    close_port = NULL;
+    __atomic_store_n(&close_owner, 0, __ATOMIC_RELEASE);
 }
 
 /* ---- directories ---- */

@@ -13011,6 +13011,7 @@ graph import runtime.na_stdlib {
         tar_create,
         tar_link,
         tar_read_file,
+        tar_settle,
         tar_symlink,
         tar_utime,
         tar_write
