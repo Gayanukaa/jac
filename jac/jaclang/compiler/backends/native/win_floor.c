@@ -537,6 +537,12 @@ ssize_t pread(int fd, void *buffer, size_t count, i64 offset) {
 
 /* Windows keeps one permission bit: read-only, the absence of owner write. */
 int chmod(const char *path, int mode) {
+    wchar *wide = wide_of(path);
+    if (!wide) return -1;
+    u32 attributes = GetFileAttributesW(wide);
+    free(wide);
+    /* The UCRT rewrites unchanged attributes, an open that antivirus scans. */
+    if (attributes != 0xffffffffu && !(attributes & 1 /* READONLY */) == !!(mode & 0200)) return 0;
     return _chmod(path, (mode & 0200) ? 0x180 : 0x100);
 }
 

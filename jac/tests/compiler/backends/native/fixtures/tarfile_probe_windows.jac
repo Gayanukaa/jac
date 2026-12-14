@@ -1,5 +1,5 @@
-"""Windows congruence probe: tarfile extraction must leave no file open.
-Extracts JAC_TAR_PROBE into JAC_TAR_PROBE_DIR, renames the tree, lists it."""
+"""Windows congruence probe: tarfile extraction leaves no file open and keeps modes.
+Extracts JAC_TAR_PROBE, renames and lists it, then JAC_TAR_PROBE_MODES (tar filter)."""
 
 import os;
 import tarfile;
@@ -50,4 +50,18 @@ with entry {
     os.rename(dest, moved);
     print("renamed " + str(os.path.isdir(moved)));
     _list(moved, "");
+    modes = os.path.join(work, "modes");
+    tm = tarfile.open(name=_env("JAC_TAR_PROBE_MODES"));
+    tm.extractall(modes, filter="tar");
+    tm.close();
+    for name in sorted(os.listdir(modes)) {
+        writable = True;
+        try {
+            g = open(os.path.join(modes, name), "ab");
+            g.close();
+        } except Exception {
+            writable = False;
+        }
+        print("m " + name + " " + str(writable));
+    }
 }

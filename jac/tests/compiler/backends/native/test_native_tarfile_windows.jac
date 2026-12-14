@@ -1,5 +1,5 @@
-"""Windows tar extraction closes files on floor threads; this pins it to CPython.
-The fixture renames the extracted tree at once, which fails while a file is open."""
+"""Windows tar extraction closes files on floor threads and skips no-op chmods.
+Pinned to CPython; renaming the tree at once fails while a file is still open."""
 
 import io;
 import os;
@@ -45,6 +45,20 @@ def _archive(path: str) {
 }
 
 
+"""A read-only and a writable file; the tar filter keeps their modes."""
+def _modes_archive(path: str) {
+    with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as tf {
+        for (name, mode) in [("locked", 0o444), ("open", 0o644)] {
+            ti = tarfile.TarInfo(name);
+            ti.mtime = STAMP;
+            ti.mode = mode;
+            ti.size = 3;
+            tf.addfile(ti, io.BytesIO(b"ab\n"));
+        }
+    }
+}
+
+
 test "windows tarfile extraction leaves no file open and answers what CPython answers" {
     if sys.platform != "win32" {
         testskip("only the Windows floor closes extracted files on threads");
@@ -54,7 +68,10 @@ test "windows tarfile extraction leaves no file open and answers what CPython an
         try {
             archive = os.path.join(work, "probe.tar");
             _archive(archive);
+            modes = os.path.join(work, "modes.tar");
+            _modes_archive(modes);
             os.environ["JAC_TAR_PROBE"] = archive;
+            os.environ["JAC_TAR_PROBE_MODES"] = modes;
             os.environ["JAC_TAR_PROBE_DIR"] = os.path.join(work, "sv");
             os.makedirs(os.environ["JAC_TAR_PROBE_DIR"]);
             (sv_out, _sv_err) = sv_run(src);
@@ -63,10 +80,17 @@ test "windows tarfile extraction leaves no file open and answers what CPython an
             (na_out, _na_err) = na_run(src);
             same_lines(sv_out, na_out, "tarfile");
             assert "renamed True" in na_out;
-            assert len(na_out.splitlines()) == 412;
+            assert len(na_out.splitlines()) == 414;
+            assert "m locked False" in na_out and "m open True" in na_out;
         } finally {
             os.environ.pop("JAC_TAR_PROBE", None);
             os.environ.pop("JAC_TAR_PROBE_DIR", None);
+            os.environ.pop("JAC_TAR_PROBE_MODES", None);
+            for (folder, _, names) in os.walk(work) {
+                for name in names {
+                    os.chmod(os.path.join(folder, name), 0o644);
+                }
+            }
             shutil.rmtree(work, ignore_errors=True);
         }
     }

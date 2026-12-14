@@ -1180,11 +1180,53 @@ declare dso_local ptr @memset(ptr noundef, i32 noundef, i64 noundef) local_unnam
 declare dso_local i32 @ReadFile(ptr noundef, ptr noundef, i32 noundef, ptr noundef, ptr noundef) local_unnamed_addr #1
 
 define dso_local i32 @chmod(ptr noundef %0, i32 noundef %1) local_unnamed_addr #0 {
-  %3 = and i32 %1, 128
-  %4 = or disjoint i32 %3, 256
-  %5 = tail call i32 @_chmod(ptr noundef %0, i32 noundef %4) #10
-  ret i32 %5
+  %3 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef null, i32 noundef 0) #10
+  %4 = icmp slt i32 %3, 1
+  br i1 %4, label %5, label %7
+
+5:                                                ; preds = %2
+  %6 = tail call ptr @_errno() #10
+  store i32 22, ptr %6, align 4
+  br label %27
+
+7:                                                ; preds = %2
+  %8 = shl nuw i32 %3, 1
+  %9 = zext i32 %8 to i64
+  %10 = tail call ptr @malloc(i64 noundef %9) #10
+  %11 = icmp eq ptr %10, null
+  br i1 %11, label %12, label %14
+
+12:                                               ; preds = %7
+  %13 = tail call ptr @_errno() #10
+  store i32 12, ptr %13, align 4
+  br label %27
+
+14:                                               ; preds = %7
+  %15 = tail call i32 @MultiByteToWideChar(i32 noundef 65001, i32 noundef 0, ptr noundef %0, i32 noundef -1, ptr noundef nonnull %10, i32 noundef %3) #10
+  %16 = tail call i32 @GetFileAttributesW(ptr noundef nonnull %10) #10
+  tail call void @free(ptr noundef nonnull %10) #10
+  %17 = icmp eq i32 %16, -1
+  br i1 %17, label %23, label %18
+
+18:                                               ; preds = %14
+  %19 = lshr i32 %1, 7
+  %20 = xor i32 %16, %19
+  %21 = and i32 %20, 1
+  %22 = icmp eq i32 %21, 0
+  br i1 %22, label %23, label %27
+
+23:                                               ; preds = %18, %14
+  %24 = and i32 %1, 128
+  %25 = or disjoint i32 %24, 256
+  %26 = tail call i32 @_chmod(ptr noundef %0, i32 noundef %25) #10
+  br label %27
+
+27:                                               ; preds = %12, %5, %23, %18
+  %28 = phi i32 [ %26, %23 ], [ 0, %18 ], [ -1, %5 ], [ -1, %12 ]
+  ret i32 %28
 }
+
+declare dso_local i32 @GetFileAttributesW(ptr noundef) local_unnamed_addr #1
 
 declare dso_local i32 @_chmod(ptr noundef, i32 noundef) local_unnamed_addr #1
 
@@ -1430,8 +1472,6 @@ define dso_local range(i32 -1, 1) i32 @unlink(ptr noundef %0) local_unnamed_addr
   %43 = phi i32 [ %41, %40 ], [ -1, %5 ], [ -1, %12 ]
   ret i32 %43
 }
-
-declare dso_local i32 @GetFileAttributesW(ptr noundef) local_unnamed_addr #1
 
 declare dso_local ptr @FindFirstFileW(ptr noundef, ptr noundef) local_unnamed_addr #1
 
