@@ -5,8 +5,8 @@
  * statically. A Windows image imports the Universal C Runtime instead. This
  * file defines, with the meaning and the record layouts they have on Linux,
  * the names the runtime calls that the UCRT lacks or defines differently, over
- * ucrtbase.dll and kernel32.dll. Everything it does not define is imported
- * from ucrtbase.dll by the PE linker.
+ * ucrtbase.dll, kernel32.dll and, for sockets, ws2_32.dll. Everything it does
+ * not define is imported from ucrtbase.dll by the PE linker.
  *
  * It is compiled to LLVM IR, not to an object: win_floor_ir.jac holds the IR
  * as text and the link glue of every PE artifact carries it, so a Windows
@@ -16,7 +16,8 @@
  * Conventions:
  *   - No headers. The declarations below are the whole interface to Windows.
  *   - A UCRT function this file also defines is reached as __ucrt_<name>; the
- *     PE linker imports it under <name>.
+ *     PE linker imports it under <name>. A ws2_32.dll function is reached as
+ *     __ws2_<name> the same way.
  *   - Strings are UTF-8. The UCRT's narrow functions take UTF-8 once the
  *     floor has set LC_CTYPE (see __jac_win_floor_init); Win32 calls go
  *     through the wide API.
@@ -82,6 +83,18 @@ int _localtime64_s(void *out, const i64 *when);
 i64 _get_osfhandle(int fd);
 i64 _lseeki64(int fd, i64 offset, int origin);
 int _chmod(const char *path, int mode);
+
+/* ---- ws2_32.dll, imported under the name after __ws2_ ---- */
+u64 __ws2_socket(int family, int type, int protocol);
+int __ws2_connect(u64 socket, const void *address, int length);
+int __ws2_send(u64 socket, const void *buffer, int count, int flags);
+int __ws2_recv(u64 socket, void *buffer, int count, int flags);
+int __ws2_shutdown(u64 socket, int how);
+int __ws2_closesocket(u64 socket);
+int __ws2_getaddrinfo(const char *host, const char *service, const void *hints, void **found);
+void __ws2_freeaddrinfo(void *found);
+int __ws2_WSAStartup(u16 version, void *data);
+int __ws2_WSAGetLastError(void);
 
 /* ---- kernel32.dll ---- */
 u32 FlsAlloc(void *callback);
@@ -1011,6 +1024,99 @@ size_t __jac_win_executable_path(char *buffer, size_t size) {
     buffer[bytes] = 0;
     slashes_forward(buffer);
     return (size_t)bytes;
+}
+
+/* ---- sockets ---- */
+
+/* The UCRT's errno for a Winsock error, which its strerror describes. */
+static int errno_of_winsock(int code) {
+    switch (code) {
+    case 10038: return 128; /* ENOTSOCK */
+    case 10047: return 102; /* EAFNOSUPPORT */
+    case 10049: return 101; /* EADDRNOTAVAIL */
+    case 10051: return 118; /* ENETUNREACH */
+    case 10053: return 106; /* ECONNABORTED */
+    case 10054: return 108; /* ECONNRESET */
+    case 10057: return 126; /* ENOTCONN */
+    case 10060: return 138; /* ETIMEDOUT */
+    case 10061: return 107; /* ECONNREFUSED */
+    case 10065: return 110; /* EHOSTUNREACH */
+    default: return L_EIO;
+    }
+}
+
+/* Out of line, or the table above repeats in every socket function. */
+__attribute__((noinline)) static int winsock_failed(int code) {
+    set_errno(errno_of_winsock(code));
+    return -1;
+}
+
+/* 0 for a ws2_32 call that returned 0, else -1 with errno set. */
+static int winsock_done(int rc) { return rc == 0 ? 0 : winsock_failed(__ws2_WSAGetLastError()); }
+
+/* ws2_32 answers no call before WSAStartup; a repeat only counts up. */
+static int winsock_start(void) {
+    static int started;
+    u64 data[64];
+    int rc = started ? 0 : __ws2_WSAStartup(0x0202, data);
+    if (rc == 0) started = 1;
+    return rc;
+}
+
+/* A socket travels as its ws2_32 handle with this bit, which no fd has. */
+#define SOCKET_BIT 0x40000000
+
+static u64 socket_of(int fd) { return (u64)(u32)(fd & ~SOCKET_BIT); }
+
+static int socket_close(int fd) { return winsock_done(__ws2_closesocket(socket_of(fd))); }
+
+/* Set by socket() and volatile, so close() alone imports no ws2_32 name. */
+static int (*volatile socket_closer)(int fd);
+
+int socket(int family, int type, int protocol) {
+    int rc = winsock_start();
+    if (rc != 0) return winsock_failed(rc);
+    u64 handle = __ws2_socket(family, type, protocol);
+    if (handle == (u64)-1) return winsock_failed(__ws2_WSAGetLastError());
+    socket_closer = socket_close;
+    return (int)handle | SOCKET_BIT;
+}
+
+int __connect(int fd, const void *address, int length) {
+    return winsock_done(__ws2_connect(socket_of(fd), address, length));
+}
+
+/* ws2_32 counts the bytes of one call in an int. */
+static int socket_count(size_t count) { return count > 0x7fffffff ? 0x7fffffff : (int)count; }
+
+ssize_t send(int fd, const void *buffer, size_t count, int flags) {
+    int sent = __ws2_send(socket_of(fd), buffer, socket_count(count), flags);
+    return sent < 0 ? winsock_failed(__ws2_WSAGetLastError()) : sent;
+}
+
+ssize_t recv(int fd, void *buffer, size_t count, int flags) {
+    int got = __ws2_recv(socket_of(fd), buffer, socket_count(count), flags);
+    return got < 0 ? winsock_failed(__ws2_WSAGetLastError()) : got;
+}
+
+int shutdown(int fd, int how) { return winsock_done(__ws2_shutdown(socket_of(fd), how)); }
+
+int close(int fd) {
+    int (*closer)(int fd) = fd >= SOCKET_BIT ? socket_closer : NULL;
+    return closer ? closer(fd) : _close(fd);
+}
+
+int getaddrinfo(const char *host, const char *service, const void *hints, void **found) {
+    int rc = winsock_start();
+    return rc != 0 ? rc : __ws2_getaddrinfo(host, service, hints, found);
+}
+
+void freeaddrinfo(void *found) { __ws2_freeaddrinfo(found); }
+
+/* CPython's text on Windows, where gai_strerror is a header inline. */
+const char *gai_strerror(int code) {
+    (void)code;
+    return "getaddrinfo failed";
 }
 
 /* ---- the runtime floor (#10219) ---- */

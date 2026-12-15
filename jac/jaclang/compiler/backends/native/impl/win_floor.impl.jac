@@ -10,12 +10,18 @@ impl win_import_dll(name: str, declared: (str | None), crt: str = "") -> str {
     if name == "__chkstk" or name in WIN_FLOOR_KERNEL32 {
         return "kernel32.dll";
     }
+    if name.startswith(WIN_WS2_PREFIX) {
+        return "ws2_32.dll";
+    }
     return crt or WIN_CRT_DLL;
 }
 
 impl win_import_name(name: str, dll: str) -> str {
     if name.startswith(WIN_UCRT_PREFIX) {
         return name[len(WIN_UCRT_PREFIX):];
+    }
+    if name.startswith(WIN_WS2_PREFIX) {
+        return name[len(WIN_WS2_PREFIX):];
     }
     if dll.lower() != WIN_CRT_DLL {
         return name;

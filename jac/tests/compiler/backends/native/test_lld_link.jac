@@ -303,10 +303,15 @@ test "a Windows executable takes zlib, bz2, zstd and secrets from no extra DLL" 
     }
 }
 
-test "a Windows executable imports sqlite3 from the system winsqlite3.dll" {
+test "a Windows executable imports sqlite3 and sockets from their system DLLs" {
     with tempfile.TemporaryDirectory() as work {
-        dlls = _pe_build_imports("pe_sqlite.jac", work);
-        assert dlls == {"ucrtbase.dll", "kernel32.dll", "winsqlite3.dll"} , dlls;
+        for (fixture, dll) in (
+            ("pe_sqlite.jac", "winsqlite3.dll"),
+            ("pe_socket.jac", "ws2_32.dll")
+        ) {
+            dlls = _pe_build_imports(fixture, work);
+            assert dlls == {"ucrtbase.dll", "kernel32.dll", dll} , (fixture, dlls);
+        }
     }
 }
 

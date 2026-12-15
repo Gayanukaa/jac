@@ -1282,7 +1282,9 @@ Mechanism B exists to avoid writing twice. Reaching for one through the flat
 - **F**: thin FFI wrappers over a system C library; native-host only. Examples:
   `_ssl_native.jac` -- the floor the verifying TLS client `ssl` is built on,
   over OpenSSL `libssl`/`libcrypto` (issue #6978 Phase 1); `_socket_native.jac`
-  over libc BSD sockets.
+  over libc BSD sockets. On Windows the floor (`win_floor.c`) defines those
+  names over `ws2_32.dll`: a socket is a handle there, which the floor's
+  `close` hands to `closesocket`, and a failed call sets the UCRT's `errno`.
   An F module declares its C entry points with `import from <lib> { def ...; }`.
   `urllib/request.jac` (`urlopen`) is a pure-Jac surface over the `socket` +
   `ssl` floors -- it links no foreign C beyond libc/libssl/libcrypto (no

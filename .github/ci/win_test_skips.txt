@@ -236,7 +236,6 @@ tests/studio/test_studio_screens.jac * jaclang/osprey/ui/terminal.jac imports te
 jaclang/compiler/tests/test_zstd_equivalence.jac * it compresses (ZSTD_compress2); the bundled win_zstd IR is the 1.5.7 decompressor only, and Windows ships no zstd.dll
 jaclang/compiler/tests/test_ssl_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
 jaclang/compiler/tests/test_urllib_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
-jaclang/compiler/tests/test_socket_equivalence.jac * the native socket floor calls __connect, which ucrtbase.dll lacks; Windows sockets live in ws2_32.dll
 jaclang/compiler/tests/test_tarfile_equivalence.jac * its fixture does not lower: "C library not found for JIT: zstd.dll"; the bundled win_zstd IR is the 1.5.7 decompressor only, and Windows ships no zstd.dll
 tests/compiler/test_precompiled_interfaces.jac rewriting JirPaths.resolve returns the host normpath, so its POSIX fixture /installed/library/api.jac comes back as \installed\library\api.jac on Windows
 jaclang/scale/tests/data/test_dev_signing_secret.jac generated it checks POSIX mode 0o600, and Windows st_mode shows only the read-only bit

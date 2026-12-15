@@ -143,7 +143,7 @@ test "a win32 jit binds mapped crt names and leaves undeclared misses unbound" {
     assert mapped , "the win32 branch mapped no import";
     assert seen , "no CRT name was looked up";
     for (path, name) in seen {
-        assert path in ("ucrtbase.dll", "kernel32.dll") , (path, name);
+        assert path in ("ucrtbase.dll", "kernel32.dll", "ws2_32.dll") , (path, name);
         assert name in mapped.values() , (name, mapped);
     }
     assert ("ucrtbase.dll", "malloc") in seen , seen;
