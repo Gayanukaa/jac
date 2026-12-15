@@ -82,7 +82,7 @@ tests/compiler/backends/native/test_native_clib_aggregate_bytes.jac indirect wri
 tests/compiler/backends/native/test_native_clib_aggregate_bytes.jac standalone writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
 tests/compiler/backends/native/test_native_clib_scalar_struct_collision.jac beside writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
 tests/compiler/backends/native/test_native_clib_scalar_struct_collision.jac standalone writes a raw C:\Users path into import from "...", which Jac reads as a \U escape
-tests/compiler/backends/native/test_native_clib_pointers.jac * stage_source writes a raw C:\Users path into import from "..." (33 of 45 tests); the variadic ones call printf or snprintf, which ucrtbase.dll does not export
+tests/compiler/backends/native/test_native_clib_pointers.jac * stage_source writes a raw C:\Users path into import from "...", which Jac reads as a \U escape (33 of 45 tests); with a / path 10 still fail to link, because their library is named libclib_pointers.so and a Windows link imports a declared library only by a .dll name
 tests/compiler/backends/native/test_native_bool_arith_text.jac arithmetic reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 tests/compiler/backends/native/test_native_bool_text.jac membership reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX
 tests/compiler/backends/native/test_native_bool_text.jac predicates reads a str return as a 16-byte ctypes struct; Win64 returns that through a hidden pointer, the JIT in RAX:RDX

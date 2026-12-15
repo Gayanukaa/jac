@@ -687,6 +687,55 @@ impl _system_library(desc: dict[str, any]) -> (str | None) {
     return ctypes.util.find_library(names[0]);
 }
 
+impl _ucrt_stdio(lib: any, name: str) -> any {
+    if hasattr(lib, name) or not hasattr(lib, "__stdio_common_vsprintf") {
+        return None;
+    }
+    address = ctypes.c_void_p;
+    streams = lib["__acrt_iob_func"];
+    streams.restype = address;
+    to_stream = lib["__stdio_common_vfprintf"];
+    to_stream.argtypes = [ctypes.c_uint64] + [address] * 4;
+    to_buffer = lib["__stdio_common_vsprintf"];
+    to_buffer.argtypes = [ctypes.c_uint64, address, ctypes.c_size_t] + [address] * 3;
+    from_buffer = lib["__stdio_common_vsscanf"];
+    from_buffer.argtypes = to_buffer.argtypes;
+    standard_snprintf = 2;
+    standard_rounding = 32;
+    unbounded = ctypes.c_size_t(-1).value;
+    def vsnprintf(buffer: any, size: any, fmt: any, args: any) -> int {
+        options = standard_snprintf | standard_rounding;
+        return max(to_buffer(options, buffer, size, fmt, None, args), -1);
+    }
+    def fprintf(stream: any, fmt: any, *rest: any) -> int {
+        args = JacVaList(rest);
+        return to_stream(standard_rounding, stream, fmt, None, args.to_c());
+    }
+    def printf(fmt: any, *rest: any) -> int {
+        return fprintf(streams(1), fmt, *rest);
+    }
+    def snprintf(buffer: any, size: any, fmt: any, *rest: any) -> int {
+        args = JacVaList(rest);
+        return vsnprintf(buffer, size, fmt, args.to_c());
+    }
+    def sprintf(buffer: any, fmt: any, *rest: any) -> int {
+        return snprintf(buffer, unbounded, fmt, *rest);
+    }
+    def sscanf(text: any, fmt: any, *rest: any) -> int {
+        args = JacVaList(rest);
+        return from_buffer(0, text, unbounded, fmt, None, args.to_c());
+    }
+    inline = {
+        "printf": printf,
+        "fprintf": fprintf,
+        "vsnprintf": vsnprintf,
+        "snprintf": snprintf,
+        "sprintf": sprintf,
+        "sscanf": sscanf
+    };
+    return inline.get(name);
+}
+
 impl CFunction.init(
     self: CFunction,
     lib: any,
@@ -706,6 +755,12 @@ impl CFunction.init(
 }
 
 impl CFunction._bind(self: CFunction) -> any {
+    if sys.platform == "win32" {
+        self._fn = _ucrt_stdio(_loaded_library(self._lib), self._name);
+        if self._fn is not None {
+            return self._fn;
+        }
+    }
     fn = getattr(self._lib, self._name);
     fn.argtypes = [_arg_ctype(p[1], self._scope) for p in self._params];
     if self._variadic and _VARIADIC_FP_IN_GPRS {

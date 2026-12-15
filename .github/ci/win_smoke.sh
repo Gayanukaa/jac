@@ -104,6 +104,38 @@ echo "== variadic C call, native backend"
 run "$BIN" run --backend native varargs.jac
 expect "varargs 2.50|7|-1.5|jac" "$out"
 
+cat > stdio.jac <<'EOF'
+import from c {
+    def printf(fmt: str, *args: any) -> i32;
+    def fflush(stream: i64) -> i32;
+    def snprintf(buf: ptr[u8], n: i64, fmt: ptr[u8], *args: any) -> i32;
+    def sscanf(text: str, fmt: str, *args: any) -> i32;
+    def malloc(n: i64) -> ptr[u8];
+    def free(p: ptr[u8]) -> None;
+}
+with entry {
+    printf("printf %.2f|%d|%s\n", 0.125, i32(-7), "jac");
+    fflush(0);
+    buf = malloc(64);
+    n = snprintf(buf, 64, ptr[u8]("%lld|%.1f"), i64(1) << 40, f32(1.5));
+    view = buf.view(int(n));
+    print("snprintf", "".join([chr(int(view[i])) for i in range(int(n))]));
+    free(buf);
+    x: i32 = 0;
+    sscanf("42", "%d", &mut x);
+    print("sscanf", x);
+}
+EOF
+
+# ucrtbase.dll exports no printf, snprintf or sscanf; each tier supplies them.
+for backend in python native; do
+  echo "== C formatted stdio, $backend backend"
+  run "$BIN" run --backend "$backend" stdio.jac
+  expect "printf 0.12|-7|jac" "$out"
+  expect "snprintf 1099511627776|1.5" "$out"
+  expect "sscanf 42" "$out"
+done
+
 cat > hello.jac <<'EOF'
 with entry {
     print("hello from jac on windows");

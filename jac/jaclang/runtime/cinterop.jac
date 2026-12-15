@@ -178,6 +178,8 @@ def _load_library(desc: dict[str, any], module_file: str) -> any;
 
 def _system_library(desc: dict[str, any]) -> (str | None);
 
+def _ucrt_stdio(lib: any, name: str) -> any;
+
 class CFunction {
     def init(
         self: CFunction,

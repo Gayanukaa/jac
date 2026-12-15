@@ -452,6 +452,65 @@ test "a python-side C binding finds a system library by its bare name" {
     assert bound["labs"](-7) == 7;
 }
 
+test "a python-side C binding formats through ucrtbase.dll, which exports no printf" {
+    import ctypes;
+    import json;
+    import sys;
+    import from jaclang.runtime.cinterop { JacPtr, JacVaList, clib_bind }
+    if sys.platform != "win32" {
+        testskip("only ucrtbase.dll leaves the printf family to its headers");
+    }
+    (text, size, address) = (["str"], ["s", "i64"], ["ptr", None]);
+    signatures = {
+        "printf": ([text], True),
+        "fprintf": ([address, text], True),
+        "snprintf": ([address, size, text], True),
+        "sprintf": ([address, text], True),
+        "vsnprintf": ([address, size, text, ["va_list"]], False),
+        "sscanf": ([text, text], True),
+        "fopen": ([text, text], False),
+        "fclose": ([address], False)
+    };
+    desc = {
+        "lib": {"names": ["c"], "level": 0},
+        "structs": [],
+        "opaque": [],
+        "functions": [
+            {
+                "name": name,
+                "params": [[f"p{i}", spec] for (i, spec) in enumerate(params)],
+                "ret": address if name == "fopen" else ["s", "i32"],
+                "variadic": variadic
+            } for (name, (params, variadic)) in signatures.items()
+        ]
+    };
+    bound = clib_bind({"__file__": ""}, json.dumps(desc));
+    buffer = ctypes.create_string_buffer(64);
+    out = JacPtr(ctypes.addressof(buffer));
+    fmt = "%s=%d/%.2f";
+    values = [ctypes.c_char_p(b"key"), ctypes.c_int(-5), ctypes.c_double(0.125)];
+    # 0.125 prints as 0.12: the C99 rounding the native floor asks for.
+    assert bound["snprintf"](out, 64, fmt, *values) == 11;
+    assert buffer.value == b"key=-5/0.12";
+    assert bound["snprintf"](out, 4, fmt, *values) == 11;
+    assert buffer.value == b"key";
+    assert bound["sprintf"](out, "%d|%s", ctypes.c_int(7), values[0]) == 5;
+    assert buffer.value == b"7|key";
+    assert bound["vsnprintf"](out, 64, fmt, JacVaList(values)) == 11;
+    assert buffer.value == b"key=-5/0.12";
+    number = ctypes.c_int32(0);
+    slot = ctypes.c_void_p(ctypes.addressof(number));
+    assert bound["sscanf"]("42", "%d", slot) == 1 and number.value == 42;
+    assert bound["printf"]("") == 0;
+    with tempfile.TemporaryDirectory() as directory {
+        path = os.path.join(directory, "out.txt");
+        stream = bound["fopen"](path, "w");
+        assert bound["fprintf"](stream, fmt, *values) == 11;
+        assert bound["fclose"](stream) == 0;
+        assert Path(path).read_text() == "key=-5/0.12";
+    }
+}
+
 test "the emitter unit no longer names the driver" {
     impl_dir = PKG_PATH / "compiler" / "backends" / "py" / "jcir_gen_pass.impl";
     text = "\n".join(
