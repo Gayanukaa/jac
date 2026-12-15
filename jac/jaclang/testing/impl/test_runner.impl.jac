@@ -561,16 +561,17 @@ impl JacTestResult._exc_info_to_string(err: any, `test: any) -> str {
         }
         `entry = (filename, lineno, funcname, src);
         last = `entry;
+        normalized = filename.replace(os.sep, "/");
         vendored = False;
         for marker in (".venv/", "site-packages/", "/unittest/") {
-            if marker in filename {
+            if marker in normalized {
                 vendored = True;
             }
         }
         if vendored {
             continue;
         }
-        if ("/jaclang/" in filename) and ("/tests/" not in filename) {
+        if ("/jaclang/" in normalized) and ("/tests/" not in normalized) {
             continue;
         }
         entries.append(`entry);
