@@ -73,7 +73,7 @@ impl find_jac_files(package_dir: str) -> list[str] {
             continue;
         }
         rel_path = jac_file.relative_to(pkg);
-        rel = str(rel_path);
+        rel = rel_path.as_posix();
 
         if is_arch_file(str(jac_file)) {
             continue;
@@ -118,7 +118,7 @@ impl package_native_units(package_dir: str) -> list[str] {
     sources: list[str] = [];
     for jac_file in sorted(pkg.rglob("*.jac")) {
         rel_path = jac_file.relative_to(pkg);
-        rel = str(rel_path);
+        rel = rel_path.as_posix();
         if any(
             part.startswith(".") or part == "__pycache__" for part in rel_path.parts
         ) {

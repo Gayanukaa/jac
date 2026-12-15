@@ -13,6 +13,8 @@ import from jaclang.compiler.driver.program { JacProgram }
 import from jaclang.runtime.prepared { forget }
 import from jaclang.server.sealed_serve { SERVE_MANIFEST_REL }
 import from jaclang.dist.precompile_bytecode {
+    find_jac_files,
+    package_native_units,
     placement_facts_map,
     precompile_unit_context,
     precompile_unit,
@@ -82,6 +84,31 @@ test "a project without [apps] seals its client-only entry but not its client mo
         sources = {Path(p).name for p in sealable_sources(str(base))};
         assert 'main.jac' in sources , sources;
         assert 'page.jac' not in sources , sources;
+    }
+}
+
+test "package discovery leaves test folders out, whatever the path separator" {
+    with TemporaryDirectory() as td {
+        pkg = Path(td).resolve() / 'pkg';
+        kept = ['mod.jac', 'sub/keep.jac'];
+        left_out = [
+            'test/top.jac',
+            'tests/top.jac',
+            'sub/test/case.jac',
+            'sub/tests/case.jac'
+        ];
+        for rel in kept + left_out {
+            (pkg / rel).parent.mkdir(parents=True, exist_ok=True);
+            (pkg / rel).write_text('def:pub value -> int { return 7; }\n');
+        }
+        import jaclang.compiler.placement.placement_facts as placement_facts;
+        with patch.object(placement_facts, 'native_units_of') as native_units_of {
+            package_native_units(str(pkg));
+        }
+        for found in [find_jac_files(str(pkg)), native_units_of.call_args.args[1]] {
+            assert sorted(Path(p).relative_to(pkg).as_posix() for p in found)
+                == kept , found;
+        }
     }
 }
 
