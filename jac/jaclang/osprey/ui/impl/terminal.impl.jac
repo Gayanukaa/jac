@@ -83,6 +83,8 @@ impl Terminal.restore {
 
 impl _ioctl_winsize(fd: int) -> tuple[int, int] | None {
     try {
+        import fcntl;
+        import termios;
         packed = fcntl.ioctl(fd, termios.TIOCGWINSZ, struct.pack("HHHH", 0, 0, 0, 0));
         (rows, cols, _x, _y) = struct.unpack("HHHH", packed);
         if rows > 0 and cols > 0 {
@@ -268,6 +270,8 @@ impl ProcessTerminal.start -> None {
     if not os.isatty(0) {
         raise RuntimeError("ProcessTerminal requires a TTY stdin");
     }
+    import termios;
+    import tty;
     self._fd = 0;
     self._old_attrs = termios.tcgetattr(self._fd);
     tty.setraw(self._fd);
@@ -342,6 +346,7 @@ impl ProcessTerminal.stop -> None {
     }
     if self._old_attrs is not None and self._fd >= 0 {
         try {
+            import termios;
             termios.tcsetattr(self._fd, termios.TCSADRAIN, self._old_attrs);
         } except Exception {}
         self._old_attrs = None;

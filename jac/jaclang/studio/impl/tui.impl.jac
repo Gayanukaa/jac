@@ -87,6 +87,12 @@ impl Studio.say(text: str, kind: str = "info", secs: float = 4.0) {
 }
 
 impl run_tui(root_dir: str, agent_name: str = "", session_id: str = "") -> int {
+    if os.name == "nt" {
+        sys.stderr.write(
+            "jac hack's workspace does not run on Windows yet; try `jac hack model`.\n"
+        );
+        return 1;
+    }
     if not sys.stdin.isatty() or not sys.stdout.isatty() {
         sys.stderr.write(
             "jac hack needs an interactive terminal; try `jac hack model`.\n"

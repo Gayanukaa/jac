@@ -2,9 +2,6 @@ import sys;
 import os;
 import signal;
 import select;
-import termios;
-import tty;
-import fcntl;
 import struct;
 
 
