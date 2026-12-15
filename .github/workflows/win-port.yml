@@ -278,7 +278,9 @@ jobs:
           while IFS= read -r f; do
             case "$f" in
               jac/*/fixtures/*) ;;
-              jac/*/test_*.jac) FILES+=("${f#jac/}") ;;
+              # jaclang/testing/test_runner.jac is product code, not a test
+              jac/tests/*/test_*.jac | jac/*/tests/test_*.jac | jac/*/tests/*/test_*.jac)
+                FILES+=("${f#jac/}") ;;
             esac
           done < "$RUNNER_TEMP/changed-jac.txt"
           mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | sort -u)
