@@ -1036,7 +1036,11 @@ impl run_tests(
     }
     if collect_only {
         for path in plan.files {
-            rel = os.path.relpath(path);
+            try {
+                rel = os.path.relpath(path);
+            } except ValueError {
+                rel = path;
+            }
             sys.stdout.write((path if rel.startswith("..") else rel) + "\n");
         }
         count = len(plan.files);
