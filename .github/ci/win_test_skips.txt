@@ -228,8 +228,6 @@ tests/client/test_integration.jac dispatch "path plugin dispatch roundtrip" expe
 tests/client/test_integration.jac injection its marker file is /tmp/jac_shell_injection_test, a POSIX path
 tests/client/test_integration.jac stack it checks the bridge for ELF magic; a Windows build writes a PE image (MZ)
 tests/client/test_sealed_client_entry.jac * its nt teardown sends SIGINT through Popen.send_signal, which raises ValueError on Windows once the server is up; test_precompile_discovery checks the sealed entry in process
-tests/runtimelib/test_osp_kernel.jac * all 8 fail natively on Windows with "a container held as any is not a list_i64"; Linux passes with the release shim, and the cause is not found yet
-tests/runtimelib/test_graph_fragment.jac * each of the 12 tests passes alone, but run in one process they crash with an access violation on Windows; the cause is not found yet
 tests/runtimelib/test_client_bundle.jac address its fixture links .bin/vite to ../vite/bin/vite.js; a Windows symlink with / in a relative target does not resolve (WinError 123)
 tests/studio/test_studio_model.jac * jaclang/osprey/ui/terminal.jac imports termios, so the studio terminal UI does not load on Windows yet
 tests/studio/test_studio_screens.jac * jaclang/osprey/ui/terminal.jac imports termios, so the studio terminal UI does not load on Windows yet
