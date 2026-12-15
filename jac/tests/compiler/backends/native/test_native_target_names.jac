@@ -40,6 +40,7 @@ test "an osarch name on the command line builds for its release triple" {
         );
         assert built.returncode == 0 , built.stdout[-800:] + built.stderr[-800:];
         assert "target=x86_64-pc-windows-msvc" in built.stdout , built.stdout[-800:];
+        assert f"Run with: {out}" in built.stdout , built.stdout[-800:];
         assert _is_pe(out);
     }
 }
@@ -59,6 +60,8 @@ test "an osarch name in jac.toml picks the target and the .exe name" {
         Path(work, "jac.toml").write_text('[native]\ntarget = "windows-x86_64"\n');
         built = _build(src, work, []);
         assert built.returncode == 0 , built.stdout[-800:] + built.stderr[-800:];
+        # cmd.exe does not run ./pe_smoke.exe
+        assert "Run with: .\\pe_smoke.exe" in built.stdout , built.stdout[-800:];
         assert _is_pe(os.path.join(work, "pe_smoke.exe"));
     }
 }

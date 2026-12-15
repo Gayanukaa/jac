@@ -296,13 +296,20 @@ impl native_build(
             );
         }
         console.print(f"  Plan digest: {result.plan_digest[:16]}");
+        loader = "LoadLibrary + GetProcAddress" if is_windows else "dlopen + dlsym";
         console.print(
-            "  Load it from C/ctypes (dlopen + dlsym); the C ABI surface is the "
+            f"  Load it from C/ctypes ({loader}); the C ABI surface is the "
             "exported `:pub` symbols plus jac_retain/jac_release."
         );
     } else {
         console.print(f"  Binary written to {output} ({file_size} bytes).");
-        console.print(f"  Run with: ./{output}");
+        run_hint = f"./{output}";
+        if is_windows {
+            run_hint = output
+                if os.path.isabs(output)
+                else ".\\" + output.replace("/", "\\");
+        }
+        console.print(f"  Run with: {run_hint}");
     }
     return 0;
 }
