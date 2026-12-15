@@ -129,7 +129,6 @@ jaclang/scale/tests/microservices/test_fat_bundle.jac resolved seals with zig-ou
 jaclang/scale/tests/microservices/test_fat_bundle.jac deterministic seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
 jaclang/scale/tests/microservices/test_fat_bundle.jac prebuilt seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
 jaclang/scale/tests/microservices/test_fat_bundle.jac marker stages the pod's lib/python3.14 venv, but get_venv_site_packages looks up the host's Lib\site-packages
-jaclang/scale/tests/microservices/test_fat_bundle.jac sdist-only not Windows: it expects the wheel built from the http_ece 1.2.1 sdist, and PyPI has served an http_ece 1.2.2 wheel since 2026-12-11; drop this line once the test is updated
 jaclang/scale/tests/microservices/test_pvc_injector.jac excluded seals with zig-out/bin/jac; deploys from Windows are refused (host_seal_platform)
 jaclang/scale/tests/microservices/test_pvc_injector.jac kubectl the pod's paths come out with Windows separators; deploys from Windows are refused (host_seal_platform)
 jaclang/scale/tests/microservices/test_pvc_injector.jac unreferenced the pod's paths come out with Windows separators; deploys from Windows are refused (host_seal_platform)
