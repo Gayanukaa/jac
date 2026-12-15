@@ -229,8 +229,6 @@ tests/client/test_integration.jac injection its marker file is /tmp/jac_shell_in
 tests/client/test_integration.jac stack it checks the bridge for ELF magic; a Windows build writes a PE image (MZ)
 tests/client/test_sealed_client_entry.jac * its nt teardown sends SIGINT through Popen.send_signal, which raises ValueError on Windows once the server is up; test_precompile_discovery checks the sealed entry in process
 tests/runtimelib/test_client_bundle.jac address its fixture links .bin/vite to ../vite/bin/vite.js; a Windows symlink with / in a relative target does not resolve (WinError 123)
-tests/studio/test_studio_model.jac * jaclang/osprey/ui/terminal.jac imports termios, so the studio terminal UI does not load on Windows yet
-tests/studio/test_studio_screens.jac * jaclang/osprey/ui/terminal.jac imports termios, so the studio terminal UI does not load on Windows yet
 jaclang/compiler/tests/test_zstd_equivalence.jac * it compresses (ZSTD_compress2); the bundled win_zstd IR is the 1.5.7 decompressor only, and Windows ships no zstd.dll
 jaclang/compiler/tests/test_ssl_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
 jaclang/compiler/tests/test_urllib_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
