@@ -191,7 +191,7 @@ impl _scan_source_comments(compiled_dir: Path) -> dict[str, str] {
             m = re.`match(r"/\* Source: (.+?) \*/", first_line);
             if m {
                 jac_path = m.group(1);
-                rel = str(js_file.relative_to(compiled_dir));
+                rel = js_file.relative_to(compiled_dir).as_posix();
                 comments[rel] = jac_path;
                 comments[str(js_file)] = jac_path;
                 comments[f"../compiled/{rel}"] = jac_path;

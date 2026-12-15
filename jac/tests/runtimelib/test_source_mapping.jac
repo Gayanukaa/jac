@@ -72,6 +72,27 @@ test "scan handles subdirectories" {
     }
 }
 
+test "a nested module is found by the path the bundle names it with" {
+    with TemporaryDirectory() as tmpdir {
+        compiled = Path(tmpdir) / "compiled";
+        modules = {
+            "admin": "/project/admin/list.jac",
+            "shop": "/project/shop/list.jac"
+        };
+        for (folder, source) in modules.items() {
+            (compiled / folder).mkdir(parents=True);
+            (compiled / folder / "list.js").write_text(f"/* Source: {source} */\n");
+        }
+        source_map = SourceMap(
+            sources=[], source_comments=_scan_source_comments(compiled), _index=[]
+        );
+        for (folder, source) in modules.items() {
+            found = source_map._resolve_to_jac(f"../compiled/{folder}/list.js");
+            assert found == source , found;
+        }
+    }
+}
+
 # =============================================================================
 # Source Map Resolution
 # =============================================================================
