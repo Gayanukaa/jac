@@ -550,7 +550,7 @@ impl HotReloader._recompile_client_unified(file_path: str) -> None {
             self._signal_full_reload();
         }
     } except ClientBundleError as e {
-        base_prefix = str(Path(self.base_path).resolve()) + '/';
+        base_prefix = str(Path(self.base_path).resolve()) + os.sep;
         errors = str(e).replace(base_prefix, '');
         console.error(f"Compile error in {file_path}:\n{errors}");
         self.record_error(
@@ -659,7 +659,7 @@ impl HotReloader._recompile_client_code(
         new_errors = program.errors_had[mark:];
         if new_errors {
             if force {
-                base_prefix = str(base_dir) + '/';
+                base_prefix = str(base_dir) + os.sep;
                 errors = '\n'.join(
                     str(err).replace(base_prefix, '') for err in new_errors
                 );

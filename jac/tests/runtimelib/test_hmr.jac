@@ -1046,6 +1046,29 @@ test "reloading a broken module reports its errors once per reload" {
     }
 }
 
+test "a client compile error names its file relative to the project" {
+    import from jaclang.runtime.runtime { JacRuntime as Jac }
+    with tempfile.TemporaryDirectory() as tmp {
+        temp_dir = Path(tmp).resolve();
+        broken = temp_dir / "broken_client.jac";
+        broken.write_text("def broken_repro( -> {{{ SYNTAX ERROR\n");
+        watcher = JacFileWatcher(watch_paths=[str(temp_dir)]);
+        reloader = HotReloader(
+            base_path=str(temp_dir), module_name="broken_client", watcher=watcher
+        );
+        try {
+            with patch.object(reloader, "record_error") as record_error {
+                reloader._recompile_client_code(str(broken));
+            }
+            errors = record_error.call_args.args[1];
+            assert "broken_client.jac" in errors , errors;
+            assert str(temp_dir) not in errors , errors;
+        } finally {
+            _as_any(Jac.program).drop_module_alerts(str(broken));
+        }
+    }
+}
+
 # --- TestHMRIntegration ---
 test "watcher survives ignored generated tree creation" {
     with tempfile.TemporaryDirectory() as tmp {
