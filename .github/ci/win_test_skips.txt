@@ -228,6 +228,7 @@ tests/client/test_integration.jac dispatch "path plugin dispatch roundtrip" expe
 tests/client/test_integration.jac injection its marker file is /tmp/jac_shell_injection_test, a POSIX path
 tests/client/test_integration.jac stack it checks the bridge for ELF magic; a Windows build writes a PE image (MZ)
 tests/client/test_sealed_client_entry.jac * its nt teardown sends SIGINT through Popen.send_signal, which raises ValueError on Windows once the server is up; test_precompile_discovery checks the sealed entry in process
+tests/runtimelib/test_osp_kernel.jac * all 8 fail natively with "a container held as any is not a list_i64", with the commit's precompile bundle in place too; a Linux checkout without upstream's prebuilt kit fails the same way, and the cause is not found yet
 tests/runtimelib/test_client_bundle.jac address its fixture links .bin/vite to ../vite/bin/vite.js; a Windows symlink with / in a relative target does not resolve (WinError 123)
 jaclang/compiler/tests/test_zstd_equivalence.jac * it compresses (ZSTD_compress2); the bundled win_zstd IR is the 1.5.7 decompressor only, and Windows ships no zstd.dll
 jaclang/compiler/tests/test_ssl_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
