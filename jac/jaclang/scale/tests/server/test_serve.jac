@@ -1388,12 +1388,8 @@ def setup_dev_mode_server -> subprocess.Popen {
     # A server that never comes up is killed mid-preparation and says nothing
     # about where it was. With this set, a preparation that runs long writes
     # its stack to stderr, which the failure below prints.
-    server_process = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env={** os.environ, "JAC_PREPARE_TRACEBACK": "1"}
+    server_process = spawn_server(
+        cmd, env={** os.environ, "JAC_PREPARE_TRACEBACK": "1"}, new_session=False
     );
 
     max_attempts = 60;
@@ -1401,10 +1397,9 @@ def setup_dev_mode_server -> subprocess.Popen {
 
     for _ in range(max_attempts) {
         if server_process.poll() is not None {
-            (stdout, stderr) = server_process.communicate();
+            output = stop_server(server_process);
             raise RuntimeError(
-                f"Server process terminated unexpectedly.\n"
-                f"STDOUT: {stdout}\nSTDERR: {stderr}"
+                f"Server process terminated unexpectedly.\nOUTPUT: {output}"
             );
         }
 
@@ -1423,16 +1418,10 @@ def setup_dev_mode_server -> subprocess.Popen {
     }
 
     if not (server_ready) {
-        server_process.terminate();
-        try {
-            (stdout, stderr) = server_process.communicate(timeout=2);
-        } except subprocess.TimeoutExpired {
-            server_process.kill();
-            (stdout, stderr) = server_process.communicate();
-        }
+        output = stop_server(server_process);
         raise RuntimeError(
             f"Server failed to start in dev mode after {max_attempts} attempts.\n"
-            f"STDOUT: {stdout}\nSTDERR: {stderr}"
+            f"OUTPUT: {output}"
         );
     }
 
@@ -1656,11 +1645,10 @@ test "dev mode named endpoints and HMR refresh" {
             time.sleep(0.5);
         }
         if "/walker/Greet" not in paths {
-            stop_server(sp);
-            (server_stdout, server_stderr) = sp.communicate();
+            output = stop_server(sp);
             assert "/walker/Greet" in paths , f"Expected /walker/Greet after HMR, got: {list(
                 paths.keys()
-            )}\nLast response: {last_response}\nServer stdout:\n{server_stdout}\nServer stderr:\n{server_stderr}";
+            )}\nLast response: {last_response}\nServer output:\n{output}";
         }
 
         response = requests.post(

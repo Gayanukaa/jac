@@ -16,6 +16,7 @@ import shutil;
 import signal;
 import socket;
 import subprocess;
+import tempfile;
 import time;
 import unittest;
 import requests;
@@ -134,6 +135,37 @@ def register_user(base_url: str, username: str, password: str = "pass123") -> st
     return cast(dict, extract(res.json()))["token"];
 }
 
+glob _server_logs: dict[int, Path] = {};
+
+"""Start cmd with stdout and stderr in a temporary file that server_output reads.
+An unread pipe blocks a logging server once full: a Windows pipe holds 4096 bytes."""
+def spawn_server(
+    cmd: list[str],
+    cwd: (str | None) = None,
+    env: (dict[str, str] | None) = None,
+    new_session: bool = True
+) -> subprocess.Popen {
+    (fd, name) = tempfile.mkstemp(prefix="jac-server-", suffix=".log");
+    with os.fdopen(fd, "wb") as log {
+        server = subprocess.Popen(
+            cmd,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            cwd=cwd,
+            env=env,
+            start_new_session=new_session
+        );
+    }
+    _server_logs[server.pid] = Path(name);
+    return server;
+}
+
+"""What a server started by spawn_server has written so far."""
+def server_output(server: subprocess.Popen) -> str {
+    log = _server_logs.get(server.pid);
+    return log.read_text(encoding="utf-8", errors="replace") if log else "";
+}
+
 """Start `jac run --serve` in fixtures_dir and block until /healthz answers 200.
 
 `env` overlays the inherited environment, for fixtures that need a variable
@@ -153,15 +185,7 @@ def start_server(
     apply_fixture_policy(proc_env);
     # Its own session makes the server lead a process group that holds its
     # forked workers too, so stop_server can take them down together.
-    server = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        cwd=str(fixtures_dir),
-        env=proc_env,
-        start_new_session=True
-    );
+    server = spawn_server(cmd, cwd=str(fixtures_dir), env=proc_env);
     base_url = f"http://localhost:{port}";
     # A subprocess that has to compile the tree cold takes minutes, and a
     # health check that answers anything but 200 used to burn the whole budget
@@ -170,10 +194,10 @@ def start_server(
     deadline = time.monotonic() + 300.0;
     while time.monotonic() < deadline {
         if server.poll() is not None {
-            (stdout, stderr) = server.communicate();
+            output = stop_server(server);
             raise RuntimeError(
                 f"server exited before serving {jac_file.name} on port {port}"
-                f"\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}"
+                f"\nOUTPUT:\n{output}"
             );
         }
         try {
@@ -184,11 +208,10 @@ def start_server(
         } except Exception {}
         time.sleep(1);
     }
-    server.kill();
-    (stdout, stderr) = server.communicate(timeout=5);
+    output = stop_server(server);
     raise RuntimeError(
         f"server did not answer /healthz for {jac_file.name} on port {port} "
-        f"within 300s\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}"
+        f"within 300s\nOUTPUT:\n{output}"
     );
 }
 
@@ -202,8 +225,10 @@ not start in its own session is signalled alone.
 
 Tolerates None so a caller's `finally` needs no guard, and yields the port
 before returning: a terminated child can hold the listening socket briefly.
+Returns what a spawn_server server wrote, and removes its log file.
 """
-def stop_server(server: subprocess.Popen | None) {
+def stop_server(server: subprocess.Popen | None) -> str {
+    output = "";
     if server {
         server.terminate();
         _signal_group(server.pid, int(signal.SIGTERM));
@@ -214,9 +239,18 @@ def stop_server(server: subprocess.Popen | None) {
             _signal_group(server.pid, int(signal.SIGKILL));
             server.`wait();
         }
+        output = server_output(server);
+        log = _server_logs.pop(server.pid, None);
+        if log {
+            # A child the server started can still hold it open on Windows.
+            with contextlib.suppress(OSError) {
+                log.unlink();
+            }
+        }
     }
     time.sleep(0.2);
     gc.collect();
+    return output;
 }
 
 

@@ -40,16 +40,16 @@ test "SIGTERM runs each drain hook once where it was registered, and the request
                         time.sleep(0.05);
                     }
                     server.send_signal(signal.SIGTERM);
-                    (stdout, stderr) = server.communicate(timeout=60);
+                    server.`wait(timeout=60);
                     assert call.result().status_code == 200 , (
                         workers,
-                        stdout + stderr
+                        server_output(server)
                     );
                 }
             } finally {
-                stop_server(server);
+                output = stop_server(server);
             }
-            assert server.returncode == 0 , (workers, stdout + stderr);
+            assert server.returncode == 0 , (workers, output);
             marks = [line.split() for line in mark.read_text().splitlines()];
         }
         stages = [m[0] for m in marks];

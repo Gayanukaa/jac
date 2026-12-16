@@ -259,20 +259,16 @@ def _start_fleet -> tuple[subprocess.Popen, str] {
     # relaxes the password floor; the fleet gets it the way start_server does.
     proc_env = dict(os.environ);
     apply_fixture_policy(proc_env);
-    proc = subprocess.Popen(
+    proc = spawn_server(
         [jac_executable(), "run", "--fleet", "--port", str(port), "main"],
         cwd=str(_FLEET_DIR),
-        env=proc_env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True
+        env=proc_env
     );
     base = f"http://127.0.0.1:{port}";
     deadline = time.monotonic() + 600.0;
     while time.monotonic() < deadline {
         if proc.poll() is not None {
-            (out, _) = proc.communicate();
+            out = stop_server(proc);
             raise RuntimeError(f"fleet exited before serving:\n{out}");
         }
         try {
@@ -284,8 +280,7 @@ def _start_fleet -> tuple[subprocess.Popen, str] {
         } except Exception {}
         time.sleep(1);
     }
-    stop_server(proc);
-    (out, _) = proc.communicate();
+    out = stop_server(proc);
     raise RuntimeError(
         f"fleet never served /orders within 600s; last output:\n{str(out)[-4000:]}"
     );

@@ -15327,7 +15327,7 @@ graph import scale.tests {
             register_user,
             start_server
         },
-        data.test_gateway_owned_identity { get_free_port, stop_server },
+        data.test_gateway_owned_identity { get_free_port, spawn_server, stop_server },
         deploy.test_client_build_fail_fast
             | deploy.test_dry_run_purity
             | microservices.test_app_precompile
@@ -15351,10 +15351,22 @@ graph import scale.tests {
             start_server,
             stop_server
         },
-        server.test_drain_hooks { get_free_port, start_server, stop_server },
-        server.test_metrics_workers | server.test_serve {
+        server.test_drain_hooks {
+            get_free_port,
+            server_output,
+            start_server,
+            stop_server
+        },
+        server.test_metrics_workers {
             cleanup_db_files,
             get_free_port,
+            start_server,
+            stop_server
+        },
+        server.test_serve {
+            cleanup_db_files,
+            get_free_port,
+            spawn_server,
             start_server,
             stop_server
         },
