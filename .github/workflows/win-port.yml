@@ -287,6 +287,11 @@ jobs:
           printf 'test file: %s\n' "${FILES[@]}"
           HOME="$(mktemp -d)"
           export HOME
+          # Scale tests import the scale-server lane's packages (lanes.json).
+          if printf '%s\n' "${FILES[@]}" | grep -q '^jaclang/scale/'; then
+            mapfile -t SPECS < <(jq -r '.deps.scale[], .deps.firebase[]' ../.github/ci/lanes.json)
+            jac install "${SPECS[@]}" --global
+          fi
           jac test "${FILES[@]}"
 
   pe-build:
