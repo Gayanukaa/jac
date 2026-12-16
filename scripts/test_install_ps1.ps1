@@ -289,6 +289,11 @@ try {
         $r = Invoke-Shell $sh @('-File', $installer, '-Uninstall')
         Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'No Jac installation found') "$sh second uninstall is a no-op"
         Assert-Jac (-not (Test-Path -LiteralPath "$mirror\auth-seen.txt")) "$sh GITHUB_TOKEN never sent to the mirror"
+
+        # The test key skips the broadcast, so send one here: it writes nothing.
+        $cmd = "`$ErrorActionPreference = 'Stop'; . '$installer'; Send-JacEnvironmentChange; 'sent'"
+        $r = Invoke-Shell $sh @('-Command', $cmd)
+        Assert-Jac ($r.Code -eq 0 -and $r.Out -match 'sent') "$sh environment change broadcast runs"
     }
 } finally {
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }

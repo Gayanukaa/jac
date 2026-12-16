@@ -204,10 +204,18 @@ function Write-JacUserPathText([string]$Text) {
 }
 
 function Send-JacEnvironmentChange {
-    # SetEnvironmentVariable(User) broadcasts WM_SETTINGCHANGE, as uv does.
-    # Deleting an absent variable writes nothing and still broadcasts, once.
-    $name = 'jac-install-' + [guid]::NewGuid().ToString('N')
-    [Environment]::SetEnvironmentVariable($name, [NullString]::Value, 'User')
+    # As bun and Scoop do: .NET's own broadcast waits 1 s on each hung window.
+    if (-not ('JacInstall.User32' -as [type])) {
+        Add-Type -Namespace JacInstall -Name User32 -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam,
+    string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+    }
+    $result = [UIntPtr]::Zero
+    # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG, 1 s a window.
+    $null = [JacInstall.User32]::SendMessageTimeout([IntPtr]0xffff, 0x1a, [UIntPtr]::Zero,
+        'Environment', 2, 1000, [ref]$result)
 }
 
 function Test-JacSameDir([string]$A, [string]$B) {
