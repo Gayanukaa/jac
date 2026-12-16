@@ -10,8 +10,15 @@ with entry {
         "\\\\?\\UNC\\server\\share\\x",
         "\\foo",
         "foo\\",
-        "a/b\\c"
+        "a/b\\c",
+        "C:\\dir.x\\file",
+        "a.b\\c",
+        "C:\\a\\.hidden",
+        "a/b.c\\d.tar.gz"
     ] {
-        print(path + "|" + os.path.dirname(path) + "|" + os.path.basename(path));
+        (stem, ext) = os.path.splitext(path);
+        print(
+            "|".join([path, os.path.dirname(path), os.path.basename(path), stem, ext])
+        );
     }
 }

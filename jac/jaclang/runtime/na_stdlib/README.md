@@ -69,9 +69,9 @@ native layout records the emitted name separately from its source-level key.
   algorithm verbatim: absolutize both sides, drop empty components, walk off
   the shared prefix with `..` for each remaining `start` component, and answer
   `.` when nothing is left. `normcase` is the identity, which is what it is on
-  POSIX. On Windows, `isabs` and `split` (and so `dirname` and `basename`)
-  follow `ntpath`: `\` separates like `/`, and a drive, UNC or device root
-  stays with the head. Filesystem operations (`exists`, `isfile`, `isdir`, `realpath`,
+  POSIX. On Windows, `isabs`, `split` (and so `dirname` and `basename`) and
+  `splitext` follow `ntpath`: `\` separates like `/`, and a drive, UNC or
+  device root stays with the head. Filesystem operations (`exists`, `isfile`, `isdir`, `realpath`,
   `getsize`, and `getmtime`) expose typed entry points backed by the existing
   native OS primitives. These declarations keep direct and aliased imports
   consistent with calls through `os.path`.

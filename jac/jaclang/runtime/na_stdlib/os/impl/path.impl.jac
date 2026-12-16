@@ -112,6 +112,12 @@ impl basename(p: str) -> str {
 
 impl splitext(p: str) -> tuple[(str, str)] {
     sep_index: int = p.rfind("/");
+    if int(__jac_platform_id()) == 2 {
+        alt_index: int = p.rfind("\\");
+        if alt_index > sep_index {
+            sep_index = alt_index;
+        }
+    }
     dot_index: int = p.rfind(".");
     if dot_index > sep_index {
         filename_index: int = sep_index + 1;

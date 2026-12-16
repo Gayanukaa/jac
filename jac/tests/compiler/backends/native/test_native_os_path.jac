@@ -66,17 +66,18 @@ test "os path dirname keeps the root and drops repeated slashes like posixpath" 
     assert len(rows) == 10 and not wrong , "\n".join(wrong) or str(rows);
 }
 
-test "os path dirname and basename split backslash, drive and unc paths like the host os.path" {
+test "os path dirname, basename and splitext split backslash, drive and unc paths like the host os.path" {
     rows = [
         line.split("|")
         for line in _nacompile_run("os_path_nt_split.jac").rstrip("\n").split("\n")
     ];
     wrong = [
-        f"{path!r}: native {(head, tail)!r}, host {os.path.split(path)!r}"
-        for (path, head, tail) in rows
-        if (head, tail) != os.path.split(path)
+        f"{path!r}: native {(head, tail, stem, ext)!r}, host {os.path.split(path)
+            + os.path.splitext(path)!r}"
+        for (path, head, tail, stem, ext) in rows
+        if (head, tail, stem, ext) != os.path.split(path) + os.path.splitext(path)
     ];
-    assert len(rows) == 9 and not wrong , "\n".join(wrong) or str(rows);
+    assert len(rows) == 13 and not wrong , "\n".join(wrong) or str(rows);
 }
 
 test "os path expanduser expands like the host os.path on windows" {
