@@ -329,7 +329,9 @@ test "a Windows link that needs ssl.dll fails unless ssl.dll sits beside the out
             + "define i32 @__jac_dll_main(ptr %h, i32 %r, ptr %p) {\n  ret i32 1\n}\n"
     );
     module.triple = triple;
-    coff = llvm.Target.from_triple(triple).create_target_machine().emit_object(module);
+    # A small code model keeps the object COFF on a Windows host too.
+    tm = llvm.Target.from_triple(triple).create_target_machine(codemodel="small");
+    coff = tm.emit_object(module);
     with tempfile.TemporaryDirectory() as work {
         job = NativeLinkJob(
             platform="pe",

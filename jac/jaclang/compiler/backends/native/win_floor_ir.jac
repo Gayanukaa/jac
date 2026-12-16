@@ -3103,6 +3103,11 @@ define dso_local range(i64 -1, 49) i64 @__jac_addrinfo_layout(i32 noundef %0) lo
   ret i64 %8
 }
 
+define dso_local noundef range(i32 0, -1073741824) i32 @__jac_socket_handle(i32 noundef %0) local_unnamed_addr #4 {
+  %2 = and i32 %0, -1073741825
+  ret i32 %2
+}
+
 define dso_local range(i32 0, 65536) i32 @__jac_sockaddr_family(ptr noundef readonly captures(none) %0) local_unnamed_addr #8 {
   %2 = load i16, ptr %0, align 1
   %3 = zext i16 %2 to i32

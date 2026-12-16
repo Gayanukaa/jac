@@ -55,7 +55,6 @@ tests/compiler/backends/native/test_native_glob_init_order.jac walk its units us
 tests/compiler/backends/native/test_native_glob_init_order.jac computes its units use synthetic /units/ paths; realpath makes a dep D:\units\..., so no unit matches
 tests/compiler/backends/native/test_native_signal_subprocess.jac native its two POSIX fixtures import signal.alarm and SIGPIPE, which Windows CPython lacks
 tests/compiler/backends/native/test_native_os_path.jac isfile its fixture writes under /tmp and runs `mkdir -p` through os.system
-tests/compiler/backends/native/test_lld_link.jac ssl.dll its COFF object comes from a jitdefault target machine, which is ELF on a Windows host
 tests/compiler/backends/native/test_shared_lib.jac opaque JITs PE glue in a bare MCJIT engine, which cannot bind __ucrt_ names or the setjmp asm
 tests/compiler/backends/native/test_native_path_read_bytes.jac * it expects POSIX's NotADirectoryError and IsADirectoryError and calls os.geteuid; native raises what Windows CPython raises
 tests/compiler/backends/native/test_native_expanduser.jac * it imports pwd, which Windows CPython lacks
@@ -230,8 +229,6 @@ tests/client/test_integration.jac stack it checks the bridge for ELF magic; a Wi
 tests/client/test_sealed_client_entry.jac * its nt teardown sends SIGINT through Popen.send_signal, which raises ValueError on Windows once the server is up; test_precompile_discovery checks the sealed entry in process
 tests/runtimelib/test_osp_kernel.jac * all 8 fail natively with "a container held as any is not a list_i64"; the official Linux 0.40.4 binary fails the same 8 the same way when it runs the file from an empty folder, so the cause is not Windows
 tests/runtimelib/test_client_bundle.jac address its fixture links .bin/vite to ../vite/bin/vite.js; a Windows symlink with / in a relative target does not resolve (WinError 123)
-jaclang/compiler/tests/test_ssl_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
-jaclang/compiler/tests/test_urllib_equivalence.jac * the native ssl floor imports crypto.dll, and Windows ships no OpenSSL libcrypto under that name
 tests/compiler/test_precompiled_interfaces.jac rewriting JirPaths.resolve returns the host normpath, so its POSIX fixture /installed/library/api.jac comes back as \installed\library\api.jac on Windows
 jaclang/scale/tests/data/test_dev_signing_secret.jac generated it checks POSIX mode 0o600, and Windows st_mode shows only the read-only bit
 jaclang/scale/tests/deploy/test_pod_env.jac neither runs the Linux pod boot script with ["bash", "-c", ...]; CreateProcess finds System32's WSL bash.exe before PATH, and the runner has no WSL distribution

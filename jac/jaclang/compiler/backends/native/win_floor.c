@@ -1175,6 +1175,9 @@ i64 __jac_addrinfo_layout(int which) {
     }
 }
 
+/* The handle a C library such as OpenSSL takes for a socket: ws2_32's. */
+int __jac_socket_handle(int fd) { return (int)socket_of(fd); }
+
 int __jac_sockaddr_family(const void *address) {
     const u8 *raw = (const u8 *)address;
     return raw[0] | (raw[1] << 8);

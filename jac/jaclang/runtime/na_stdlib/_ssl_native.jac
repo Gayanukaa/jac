@@ -8,6 +8,7 @@ import from ssl { def SSL_CTX_set_default_verify_paths(ctx: int) -> i32;  }
 import from ssl { def SSL_CTX_free(ctx: int) -> None;  }
 import from ssl { def SSL_new(ctx: int) -> int;  }
 import from ssl { def SSL_set_fd(ssl: int, fd: i32) -> i32;  }
+import from c { def __jac_socket_handle(fd: i32) -> i32;  }
 import from ssl { def SSL_ctrl(ssl: int, cmd: i32, larg: i64, parg: str) -> i64;  }
 import from ssl { def SSL_set1_host(ssl: int, hostname: str) -> i32;  }
 import from ssl { def SSL_connect(ssl: int) -> i32;  }

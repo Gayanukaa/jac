@@ -14,7 +14,8 @@ import from jaclang.compiler.backends.native.link_glue {
 import from jaclang.compiler.backends.native.link_plan {
     build_link_plan,
     jit_engine,
-    jit_win_floors
+    jit_win_floors,
+    load_jit_library
 }
 import jaclang.compiler.backends.native.llvm.binding as llvm;
 import from jaclang.compiler.backends.native.win_floor {
@@ -69,6 +70,16 @@ test "jit import names map like the pe linker's" {
     assert win_import_dll("fopen", "libc.so") == "ucrtbase.dll";
     assert win_import_dll("fopen", "c.dll") == "ucrtbase.dll";
     assert win_import_dll("zf", "C:\\deps\\zlib1.dll") == "zlib1.dll";
+}
+
+test "a win32 jit binds ssl.dll and crypto.dll to the runtime's OpenSSL" {
+    if sys.platform != "win32" {
+        testskip("the runtime's OpenSSL DLLs exist only on Windows");
+    }
+    for stem in ("ssl", "crypto") {
+        name = os.path.basename(load_jit_library(f"{stem}.dll")._name).lower();
+        assert name.startswith(f"lib{stem}-") , name;
+    }
 }
 
 test "only ucrtbase imports take the crt's spelling of a posix name" {

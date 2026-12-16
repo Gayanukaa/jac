@@ -232,6 +232,9 @@ JAC_FLOOR int __jac_sockaddr_family(const void *address) {
     return ((const struct sockaddr *)address)->sa_family;
 }
 
+/* The handle a C library such as OpenSSL takes for a socket: its fd. */
+JAC_FLOOR int __jac_socket_handle(int fd) { return fd; }
+
 /* ---- clocks ---- */
 
 /* The runtime names a clock by its Jac id: 0 realtime, 1 monotonic, 2 process

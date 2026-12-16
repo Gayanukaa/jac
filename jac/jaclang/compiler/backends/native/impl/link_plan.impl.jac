@@ -1524,6 +1524,17 @@ impl load_jit_library(lib_path: str) -> ctypes.CDLL {
             stem = stem[:_i];
         }
     }
+    dlls = os.path.join(sys.base_prefix, "DLLs");
+    if sys.platform == "win32" and os.path.isdir(dlls) {
+        bundled = sorted(
+            name
+            for name in os.listdir(dlls)
+            if name.lower().startswith(f"lib{stem}-") and name.lower().endswith(".dll")
+        );
+        if bundled {
+            return ctypes.CDLL(os.path.join(dlls, bundled[0]));
+        }
+    }
     found = ctypes.util.find_library(stem) or ctypes.util.find_library(probe);
     if found and not is_darwin_abort_stub(found) {
         return ctypes.CDLL(found);

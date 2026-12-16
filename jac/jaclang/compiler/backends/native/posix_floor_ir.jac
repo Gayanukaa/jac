@@ -1,4 +1,4 @@
-glob POSIX_FLOOR_SOURCE_SHA256: str = "7f5fee5e95bbdd067d49b4c15d6cc867f3e5efa7b651ab6a709efa8f06a94fe4",
+glob POSIX_FLOOR_SOURCE_SHA256: str = "881da08a62da04e44fdc1a65bbb4a4c4336039cf1f31c480538163c0348ca372",
      POSIX_FLOOR_IR_LINUX_X86_64: str = r"""
 %struct.stat = type { i64, i64, i64, i32, i32, i32, i32, i64, i64, i64, i64, %struct.timespec, %struct.timespec, %struct.timespec, [3 x i64] }
 %struct.timespec = type { i64, i64 }
@@ -288,6 +288,10 @@ define hidden range(i32 0, 65536) i32 @__jac_sockaddr_family(ptr noundef readonl
   %2 = load i16, ptr %0, align 2
   %3 = zext i16 %2 to i32
   ret i32 %3
+}
+
+define hidden noundef i32 @__jac_socket_handle(i32 noundef returned %0) local_unnamed_addr #3 {
+  ret i32 %0
 }
 
 define hidden range(i64 -1, 5) i64 @__jac_clock_id(i32 noundef %0) local_unnamed_addr #3 {
@@ -761,6 +765,10 @@ define hidden range(i32 0, 65536) i32 @__jac_sockaddr_family(ptr noundef readonl
   %2 = load i16, ptr %0, align 2
   %3 = zext i16 %2 to i32
   ret i32 %3
+}
+
+define hidden noundef i32 @__jac_socket_handle(i32 noundef returned %0) local_unnamed_addr #3 {
+  ret i32 %0
 }
 
 define hidden range(i64 -1, 5) i64 @__jac_clock_id(i32 noundef %0) local_unnamed_addr #3 {
@@ -1246,6 +1254,10 @@ define hidden range(i32 0, 256) i32 @__jac_sockaddr_family(ptr noundef readonly 
   ret i32 %4
 }
 
+define hidden noundef i32 @__jac_socket_handle(i32 noundef returned %0) local_unnamed_addr #3 {
+  ret i32 %0
+}
+
 define hidden range(i64 -1, 17) i64 @__jac_clock_id(i32 noundef %0) local_unnamed_addr #3 {
   %2 = icmp ult i32 %0, 6
   br i1 %2, label %3, label %7
@@ -1679,6 +1691,10 @@ define hidden range(i32 0, 256) i32 @__jac_sockaddr_family(ptr noundef readonly 
   %3 = load i8, ptr %2, align 1
   %4 = zext i8 %3 to i32
   ret i32 %4
+}
+
+define hidden noundef i32 @__jac_socket_handle(i32 noundef returned %0) local_unnamed_addr #3 {
+  ret i32 %0
 }
 
 define hidden range(i64 -1, 17) i64 @__jac_clock_id(i32 noundef %0) local_unnamed_addr #3 {

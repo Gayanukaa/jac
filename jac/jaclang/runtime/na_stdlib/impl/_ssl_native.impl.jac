@@ -26,7 +26,7 @@ impl ssl_new_client(ctx: int, fd: int, hostname: str, check_hostname: bool) -> i
     if ssl == 0 {
         return 0;
     }
-    SSL_set_fd(ssl, i32(fd));
+    SSL_set_fd(ssl, __jac_socket_handle(i32(fd)));
 
     SSL_ctrl(
         ssl,
