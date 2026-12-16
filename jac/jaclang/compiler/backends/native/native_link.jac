@@ -53,18 +53,28 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
          + '</application>\n'
          + '</assembly>\n'
      ),
-     WIN_IR_FLOORS: dict[str, tuple[str, str]] = {
+     WIN_IR_FLOORS: dict[str, tuple[tuple[str, str], ...]] = {
          "zstd.dll": (
-             "win_zstd.ll",
-             "90fd4d9e51f5c00c73634e0f7d8647eb58e65362f650ddc6be3d7190a0648177"
+             (
+                 "win_zstd.ll",
+                 "90fd4d9e51f5c00c73634e0f7d8647eb58e65362f650ddc6be3d7190a0648177"
+             ),
+             (
+                 "win_zstd_full.ll",
+                 "36539bf6e4caaccf7ca2b002d54b24d33d8ad341fc5c1fede02b45fd43ea594e"
+             )
          ),
          "z.dll": (
-             "win_zlib.ll",
-             "f7103a6138e9ffa425dd22830128ccbe52fe25f829cb106b6eb52fbb57db8088"
+             (
+                 "win_zlib.ll",
+                 "f7103a6138e9ffa425dd22830128ccbe52fe25f829cb106b6eb52fbb57db8088"
+             ),
          ),
          "bz2.dll": (
-             "win_bz2.ll",
-             "21f336b30698c9b7d7d07b7cf2a2f400f158b38c0f341457ed84d1675581966a"
+             (
+                 "win_bz2.ll",
+                 "21f336b30698c9b7d7d07b7cf2a2f400f158b38c0f341457ed84d1675581966a"
+             ),
          )
      },
      WIN_DEFERRED_FLOOR_DLLS: tuple[str, ...] = (
@@ -169,7 +179,11 @@ def macho_stub_symbols(
 
 def _link_macho(job: NativeLinkJob, work: str) -> list[str];
 
+def _win_ir_file(file: str, pin: str) -> str;
+
 def win_ir(dll: str) -> str;
+
+def win_ir_for(dll: str, names: set[str]) -> str;
 
 def win_ir_names(ir: str) -> set[str];
 
@@ -177,7 +191,7 @@ def win_zstd_ir -> str;
 
 def win_zstd_names(ir: str) -> set[str];
 
-def _win_ir_object(ir: str, triple: str) -> bytes;
+def win_ir_object(ir: str, tm: TargetMachine, kind: str) -> bytes;
 
 def _pe_check_deferred(job: NativeLinkJob, by_dll: dict[str, list[str]]);
 

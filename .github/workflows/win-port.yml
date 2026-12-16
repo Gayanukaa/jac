@@ -430,6 +430,7 @@ jobs:
           grep -qx '1200 True' <<<"$out"
           grep -qx 'True' <<<"$out"
           grep -qx 'hello from zstd on windows' <<<"$out"
+          grep -qx 'zstd True True' <<<"$out"
           grep -qx '16 6' <<<"$out"
           out="$(./pe_sqlite.exe | tr -d '\r')"
           printf '%s\n' "$out"

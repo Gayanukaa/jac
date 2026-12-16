@@ -14,8 +14,7 @@ import from jaclang.compiler.backends.native.link_glue {
 import from jaclang.compiler.backends.native.link_plan {
     build_link_plan,
     jit_engine,
-    link_win_ir_floors,
-    undefined_functions
+    jit_win_floors
 }
 import jaclang.compiler.backends.native.llvm.binding as llvm;
 import from jaclang.compiler.backends.native.win_floor {
@@ -184,7 +183,7 @@ test "a win32 jit loads a c library from its declared absolute path" {
     assert dll in loaded , loaded;
 }
 
-test "a win32 jit links the zlib and bz2 floors in place of missing dlls" {
+test "a win32 jit loads the zlib and bz2 floors as cached objects, not dlls" {
     bz2_args = "ptr null, ptr null, ptr null, i32 0, i32 0, i32 0, i32 0";
     ir = "\n".join(
         [
@@ -205,10 +204,18 @@ test "a win32 jit links the zlib and bz2 floors in place of missing dlls" {
     plan: any = types.SimpleNamespace(
         clib_symbol_lib=lambda -> dict[str, str] { return libs; }
     );
-    assert link_win_ir_floors(plan, module) == ["bz2.dll", "z.dll"];
-    left = undefined_functions(module);
-    assert "compress2" not in left and "BZ2_bzBuffToBuffCompress" not in left , left;
-    assert all(win_import_dll(name, None) == "ucrtbase.dll" for name in left) , left;
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    tm = llvm.Target.from_triple(module.triple).create_target_machine(jit=True);
+    with tempfile.TemporaryDirectory() as cache {
+        with patch("jaclang.compiler.driver.jir.get_jir_cache_dir", return_value=cache) {
+            floors = jit_win_floors(plan, module, tm);
+            again = jit_win_floors(plan, module, tm);
+        }
+        assert sorted(floors) == ["bz2.dll", "z.dll"] , sorted(floors);
+        assert all(floors[d] and floors[d] == again[d] for d in floors);
+        assert len(os.listdir(os.path.join(cache, "winfloor"))) == 2;
+    }
 }
 
 test "an aarch64 pe floor carries arm64 setjmp, longjmp and __chkstk, and assembles" {

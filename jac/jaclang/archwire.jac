@@ -5188,6 +5188,7 @@ graph import compiler {
         backends.native.link_plan._jit_image_path { cache_mode, get_jir_cache_dir },
         backends.native.link_plan._reuse_artifact { cache_mode },
         backends.native.link_plan._write_sidecar { running_compiler_digest },
+        backends.native.native_link.win_ir_object { get_jir_cache_dir },
         backends.native.na_compile_pass.NativeCompilePass._emit_debug_products {
             get_native_debug_dir
         },
@@ -9897,6 +9898,7 @@ graph import compiler.backends.native {
     type llvm.binding ++> [
         link_plan { ExecutionEngine, ModuleRef, TargetMachine },
         na_compile_pass { ModuleRef, TargetMachine },
+        native_link { TargetMachine },
         wasm_build { ModuleRef, TargetMachine, ValueRef },
     ]
     llvm.binding.value ++> link_plan.internalize_native_implementation { Visibility }
@@ -9982,7 +9984,7 @@ graph import compiler.backends.native {
             outline_atomics_archive,
             write_symbol_map
         },
-        link_plan.link_win_ir_floors { WIN_IR_FLOORS, win_ir },
+        link_plan.jit_win_floors { WIN_IR_FLOORS, win_ir_for, win_ir_object },
         wasm_build { NativeLinkError, WasmLinkJob, link_wasm_module },
     ]
     posix_floor --> link_glue.link_glue_ir { posix_floor_ir }
@@ -10015,7 +10017,7 @@ graph import compiler.backends.native {
         wasm_build.emit_wasm_from_ir { WASM_HOST_ABI, WASM_HOST_MODULE },
     ]
     win_floor ++> [
-        link_plan.link_win_ir_floors { win_import_dll },
+        link_plan.jit_win_floors { win_import_dll },
         native_link { WIN_CRT_DLL, win_import_dll, win_import_name },
     ]
     win_floor --> [

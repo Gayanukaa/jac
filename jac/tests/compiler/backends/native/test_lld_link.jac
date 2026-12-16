@@ -22,6 +22,7 @@ import from jaclang.compiler.backends.native.native_link {
     macho_stub_symbols,
     musl_runtime,
     win_ir,
+    win_ir_for,
     win_ir_names,
     win_zstd_ir,
     win_zstd_names
@@ -137,6 +138,7 @@ test "the Windows zstd decompressor IR serves the launcher and needs only the CR
     };
     missing = launcher_names - win_zstd_names(ir);
     assert not missing , f"win_zstd.ll lacks {sorted(missing)}";
+    assert win_ir_for("zstd.dll", launcher_names) == ir , "the launcher takes win_zstd.ll";
     declared = {
         line.split("@", 1)[1].split("(", 1)[0]
         for line in ir.splitlines()
@@ -148,15 +150,15 @@ test "the Windows zstd decompressor IR serves the launcher and needs only the CR
     assert "target triple" not in ir , "the link names the target, not the IR";
 }
 
-test "a Windows link that needs zstd compression fails with a clear error" {
+test "a Windows link that needs a zstd name no floor defines fails with a clear error" {
     llvm.initialize_all_targets();
     llvm.initialize_all_asmprinters();
     llvm.initialize_all_asmparsers();
     triple = "x86_64-pc-windows-msvc";
     module = llvm.parse_assembly(
-        "declare ptr @ZSTD_createCCtx()\n"
+        "declare ptr @ZDICT_trainFromBuffer()\n"
             + "define ptr @mk() {\n"
-            + "  %c = call ptr @ZSTD_createCCtx()\n"
+            + "  %c = call ptr @ZDICT_trainFromBuffer()\n"
             + "  ret ptr %c\n}\n"
     );
     module.triple = triple;
@@ -168,15 +170,15 @@ test "a Windows link that needs zstd compression fails with a clear error" {
             output_path=os.path.join(work, "z.dll"),
             shared=True,
             objects=[coff],
-            symbol_lib_map={"ZSTD_createCCtx": "zstd.dll"}
+            symbol_lib_map={"ZDICT_trainFromBuffer": "zstd.dll"}
         );
         try {
             link_native(job);
         } except NativeLinkError as e {
-            assert "ZSTD_createCCtx" in str(e) , str(e);
+            assert "ZDICT_trainFromBuffer" in str(e) , str(e);
             return;
         }
-        raise AssertionError("the link accepted an undefined zstd compressor");
+        raise AssertionError("the link accepted a zstd name no floor defines");
     }
 }
 
@@ -265,19 +267,18 @@ def _pe_build_imports(fixture: str, work: str) -> set[str] {
     return {d.lower() for d in _pe_import_dlls(Path(out).read_bytes())};
 }
 
-test "the zlib and bz2 IR floors define what the stdlib imports and need only the CRT" {
+test "the zlib, bz2 and zstd IR floors define what the stdlib imports and need only the CRT" {
     na = Path(TESTS_DIR).parent / "jaclang" / "runtime" / "na_stdlib";
     for (dll, module) in (
         ("z.dll", "_zlib_native.jac"),
-        ("bz2.dll", "_bz2_native.jac")
+        ("bz2.dll", "_bz2_native.jac"),
+        ("zstd.dll", "_zstd_native.jac")
     ) {
-        ir = win_ir(dll);
         stem = dll[:-4];
         text = (na / module).read_text(encoding="utf-8");
         wanted = set(re.findall(r"import from " + stem + r"\s*\{\s*def\s+(\w+)", text));
         assert wanted , f"{module} declares no {stem} names";
-        missing = wanted - win_ir_names(ir);
-        assert not missing , f"{dll} floor lacks {sorted(missing)}";
+        ir = win_ir_for(dll, wanted);
         declared = {
             line.split("@", 1)[1].split("(", 1)[0]
             for line in ir.splitlines()

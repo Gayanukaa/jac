@@ -472,8 +472,7 @@ impl _link_macho(job: NativeLinkJob, work: str) -> list[str] {
     return _run_lld(args, "Mach-O dylib" if job.shared else "Mach-O");
 }
 
-impl win_ir(dll: str) -> str {
-    (file, pin) = WIN_IR_FLOORS[dll];
+impl _win_ir_file(file: str, pin: str) -> str {
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), file);
     with open(path, encoding="utf-8") as f {
         ir = f.read();
@@ -486,6 +485,26 @@ impl win_ir(dll: str) -> str {
         );
     }
     return ir;
+}
+
+impl win_ir(dll: str) -> str {
+    (file, pin) = WIN_IR_FLOORS[dll][0];
+    return _win_ir_file(file, pin);
+}
+
+impl win_ir_for(dll: str, names: set[str]) -> str {
+    missing: list[str] = [];
+    for (file, pin) in WIN_IR_FLOORS[dll] {
+        ir = _win_ir_file(file, pin);
+        missing = sorted(names - win_ir_names(ir));
+        if not missing {
+            return ir;
+        }
+    }
+    raise NativeLinkError(
+        f"the Windows {dll[:-4]} floor lacks {', '.join(missing)}; "
+            + f"no system DLL provides {dll}"
+    );
 }
 
 impl win_ir_names(ir: str) -> set[str] {
@@ -504,15 +523,23 @@ impl win_zstd_names(ir: str) -> set[str] {
     };
 }
 
-impl _win_ir_object(ir: str, triple: str) -> bytes {
-    llvm.initialize_all_targets();
-    llvm.initialize_all_asmprinters();
-    target = llvm.Target.from_triple(triple);
-    tm = target.create_target_machine(reloc="pic", codemodel="small");
+impl win_ir_object(ir: str, tm: TargetMachine, kind: str) -> bytes {
+    digest = hashlib.sha256(ir.encode("utf-8")).hexdigest();
+    key = hashlib.sha256(f"{digest}\x1f{tm.triple}\x1f{kind}".encode()).hexdigest();
+    path = os.path.join(str(get_jir_cache_dir()), "winfloor", key[:32] + ".o");
+    try {
+        with open(path, "rb") as f {
+            return f.read();
+        }
+    } except OSError {}
     module = llvm.parse_assembly(ir);
-    module.triple = triple;
+    module.triple = tm.triple;
     module.data_layout = str(tm.target_data);
-    return tm.emit_object(module);
+    image = tm.emit_object(module);
+    try {
+        atomic_write(path, image);
+    } except OSError {}
+    return image;
 }
 
 impl _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes] {
@@ -525,22 +552,16 @@ impl _pe_objects(job: NativeLinkJob, crt: str) -> list[bytes] {
         }
     }
     objects = list(job.objects);
+    if not wanted {
+        return objects;
+    }
+    llvm.initialize_all_targets();
+    llvm.initialize_all_asmprinters();
+    tm = llvm.Target.from_triple(job.triple).create_target_machine(
+        reloc="pic", codemodel="small"
+    );
     for dll in sorted(wanted) {
-        ir = win_ir(dll);
-        missing = sorted(wanted[dll] - win_ir_names(ir));
-        if missing and dll == "zstd.dll" {
-            raise NativeLinkError(
-                f"zstd on Windows has only the decompressor; {', '.join(missing)} "
-                    + "has no definition and no system DLL provides it"
-            );
-        }
-        if missing {
-            raise NativeLinkError(
-                f"the Windows {dll[:-4]} floor lacks {', '.join(missing)}; "
-                    + f"no system DLL provides {dll}"
-            );
-        }
-        objects.append(_win_ir_object(ir, job.triple));
+        objects.append(win_ir_object(win_ir_for(dll, wanted[dll]), tm, "pe"));
     }
     return objects;
 }

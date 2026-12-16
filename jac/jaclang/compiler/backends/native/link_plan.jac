@@ -212,7 +212,9 @@ def undefined_functions(mod: ModuleRef) -> list[str];
 
 def load_jit_library(lib_path: str) -> ctypes.CDLL;
 
-def link_win_ir_floors(plan: LinkPlan, module: ModuleRef) -> list[str];
+def jit_win_floors(
+    plan: LinkPlan, module: ModuleRef, tm: TargetMachine
+) -> dict[str, bytes];
 
 def _jit_image_path(plan: LinkPlan) -> (str | None);
 

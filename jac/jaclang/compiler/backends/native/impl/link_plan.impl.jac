@@ -1531,22 +1531,24 @@ impl load_jit_library(lib_path: str) -> ctypes.CDLL {
     raise LinkPlanError(f"C library not found for JIT: {lib_path}");
 }
 
-impl link_win_ir_floors(plan: LinkPlan, module: ModuleRef) -> list[str] {
+impl jit_win_floors(
+    plan: LinkPlan, module: ModuleRef, tm: TargetMachine
+) -> dict[str, bytes] {
     symbol_lib = plan.clib_symbol_lib();
-    wanted = sorted(
-        {
-            win_import_dll(symbol, symbol_lib.get(symbol)).lower()
-            for symbol in undefined_functions(module)
+    wanted: dict[str, set[str]] = {};
+    for symbol in undefined_functions(module) {
+        dll = win_import_dll(symbol, symbol_lib.get(symbol)).lower();
+        if dll in WIN_IR_FLOORS {
+            wanted.setdefault(dll, set()).add(symbol);
         }
-            & set(WIN_IR_FLOORS)
-    );
-    for dll in wanted {
-        floor = llvm.parse_assembly(win_ir(dll));
-        floor.triple = module.triple;
-        floor.data_layout = module.data_layout;
-        module.link_in(floor);
     }
-    return wanted;
+    objects: dict[str, bytes] = {};
+    for dll in sorted(wanted) {
+        try {
+            objects[dll] = win_ir_object(win_ir_for(dll, wanted[dll]), tm, "jit");
+        } except NativeLinkError {}
+    }
+    return objects;
 }
 
 impl _jit_image_path(plan: LinkPlan) -> (str | None) {
@@ -1608,8 +1610,9 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
         }
     }
     assert merged is not None;
+    floors: dict[str, bytes] = {};
     if sys.platform == "win32" {
-        link_win_ir_floors(plan, merged);
+        floors = jit_win_floors(plan, merged, tm);
     }
     if env_na_debug() {
         sys.stderr.write(
@@ -1631,6 +1634,9 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
                 win_import_name
             }
             lib_path = win_import_dll(symbol, lib_path);
+            if lib_path.lower() in floors {
+                continue;
+            }
             c_name = win_import_name(symbol, lib_path);
             if declared
                 and os.path.isabs(declared)
@@ -1672,6 +1678,9 @@ impl jit_engine(plan: LinkPlan) -> ExecutionEngine {
     has_rc_flag = _has_global(merged, RC_THREADED_SYMBOL);
     engine = llvm.create_mcjit_compiler(merged, tm);
     assert isinstance(engine, llvm.ExecutionEngine);
+    for floor in floors.values() {
+        engine.add_object_file(llvm.ObjectFileRef.from_data(floor));
+    }
     for (symbol, address) in symbols.items() {
         engine.add_global_mapping(merged.get_function(symbol), address);
     }

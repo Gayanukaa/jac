@@ -156,7 +156,9 @@ test "tarfile extractall over ZstdFile (sv<->na congruent)" {
         assert any(
             row[0].endswith("big.bin") and row[1] == 1500000 for row in py_tree
         ) , ("1.5 MiB file missing");
-        assert any(row[0].endswith("run.sh") and row[2] == 0o755 for row in py_tree) , (
+        # Windows stat shows no exec bit, for CPython's own extract too.
+        assert os.name == "nt"
+            or any(row[0].endswith("run.sh") and row[2] == 0o755 for row in py_tree) , (
             "exec-bit script mode not preserved"
         );
     } finally {
