@@ -1,25 +1,66 @@
 #!/usr/bin/env bash
-# Usage: win_stall_watch.sh <minutes> &; snapshots build processes if still up.
+# Usage: win_stall_watch.sh <minutes> <marker> &; ends a zig build that stalls.
 set -u
-[ "$#" -eq 1 ] || { echo "usage: win_stall_watch.sh <minutes>" >&2; exit 2; }
-deadline=$(( $(date +%s) + $1 * 60 ))
-while [ "$(date +%s)" -lt "$deadline" ]; do sleep 20; done
+[ "$#" -eq 2 ] || { echo "usage: win_stall_watch.sh <minutes> <marker>" >&2; exit 2; }
 
-snap() {
-  powershell.exe -NoProfile -Command '
-    Get-CimInstance Win32_Process |
-      Where-Object { $_.Name -match "^(zig|python|jac|bash)" } |
-      Sort-Object ProcessId |
-      Format-Table -AutoSize ProcessId, ParentProcessId, Name,
-        @{ n = "UserS"; e = { [math]::Round($_.UserModeTime / 1e7) } },
-        @{ n = "KernelS"; e = { [math]::Round($_.KernelModeTime / 1e7) } },
-        CommandLine |
-      Out-String -Width 400'
-}
+# Every descendant of `zig build`, whatever its name (build.exe, fetch_pbs).
+TREE='
+$all = @(Get-CimInstance Win32_Process)
+$root = $all | Where-Object {
+  $_.Name -eq "zig.exe" -and $_.CommandLine -like "* build --summary all*"
+} | Select-Object -First 1
+if (-not $root) { exit 3 }
+$ids = @{ [int]$root.ProcessId = $true }
+do {
+  $added = 0
+  foreach ($p in $all) {
+    if ($ids.ContainsKey([int]$p.ParentProcessId) -and
+        -not $ids.ContainsKey([int]$p.ProcessId)) {
+      $ids[[int]$p.ProcessId] = $true; $added++
+    }
+  }
+} while ($added)
+$tree = @($all | Where-Object { $ids.ContainsKey([int]$_.ProcessId) })
+switch ($env:STALL_MODE) {
+  "cpu" {
+    $t = 0; foreach ($p in $tree) { $t += $p.UserModeTime + $p.KernelModeTime }
+    [math]::Floor($t / 1e7)
+  }
+  "show" {
+    $tree | Sort-Object ProcessId | Format-Table -AutoSize ProcessId,
+      ParentProcessId, Name,
+      @{ n = "UserS"; e = { [math]::Round($_.UserModeTime / 1e7) } },
+      @{ n = "KernelS"; e = { [math]::Round($_.KernelModeTime / 1e7) } },
+      CommandLine | Out-String -Width 400
+    foreach ($p in $tree) {
+      $g = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
+      if (-not $g) { continue }
+      $states = $g.Threads | Group-Object {
+        if ("$($_.ThreadState)" -eq "Wait") { "Wait/$($_.WaitReason)" }
+        else { "$($_.ThreadState)" }
+      } | ForEach-Object { "$($_.Name) x$($_.Count)" }
+      "$($p.Name) $($p.ProcessId) threads: $($states -join ", ")"
+    }
+  }
+  "kill" { taskkill.exe /T /F /PID $root.ProcessId }
+}'
 
-echo "::warning::build still running after $1 min; process snapshot 1 of 2"
-snap
-sleep 60
-# Rising CPU seconds between the snapshots means a spin; flat means blocked.
-echo "process snapshot 2 of 2, 60 s later"
-snap
+tree() { STALL_MODE="$1" powershell.exe -NoProfile -Command "$TREE"; }
+
+quiet=0 start=
+while sleep 60; do
+  cpu=$(tree cpu) || exit 0
+  cpu=${cpu//$'\r'/}
+  # Green builds always burn CPU; the stalled one sat at a flat 27 s.
+  if [ -z "$start" ] || [ $((cpu - start)) -ge 5 ]; then
+    start=$cpu quiet=0
+  else
+    quiet=$((quiet + 1))
+  fi
+  [ "$quiet" -ge "$1" ] && break
+done
+
+echo "::warning::zig build burned no CPU for $1 min; its process tree:"
+tree show
+touch "$2"
+tree kill

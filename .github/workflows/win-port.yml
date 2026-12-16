@@ -596,10 +596,19 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONFAULTHANDLER: "1"
         run: |
-          # Names the stuck process if an emulated zig build stalls again.
-          bash ../.github/ci/win_stall_watch.sh 45 &
-          zig build --summary all
-          kill $! 2>/dev/null || true
+          # Emulated zig on windows-11-arm can stall; the watch ends it, we rerun.
+          stalled="$RUNNER_TEMP/zig-build-stalled"
+          for attempt in 1 2; do
+            rm -f "$stalled"
+            bash ../.github/ci/win_stall_watch.sh 10 "$stalled" &
+            watch=$!
+            rc=0
+            zig build --summary all || rc=$?
+            kill "$watch" 2>/dev/null || true
+            [ "$rc" = 0 ] && break
+            { [ -f "$stalled" ] && [ "$attempt" = 1 ]; } || exit "$rc"
+            echo "::warning::zig build stalled; running it again"
+          done
           ls -l zig-out/bin/jac.exe
 
       - name: Save the Windows Python tree and LLVM slice
