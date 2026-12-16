@@ -5188,10 +5188,10 @@ graph import compiler {
         backends.native.link_plan._jit_image_path { cache_mode, get_jir_cache_dir },
         backends.native.link_plan._reuse_artifact { cache_mode },
         backends.native.link_plan._write_sidecar { running_compiler_digest },
-        backends.native.native_link.win_ir_object { get_jir_cache_dir },
         backends.native.na_compile_pass.NativeCompilePass._emit_debug_products {
             get_native_debug_dir
         },
+        backends.native.native_link.win_ir_object { get_jir_cache_dir },
         placement.placement_facts._record_at {
             SEC_PLACEMENT,
             get_module_cache_path,

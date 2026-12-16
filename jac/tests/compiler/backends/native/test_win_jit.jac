@@ -219,7 +219,9 @@ test "a win32 jit loads the zlib and bz2 floors as cached objects, not dlls" {
     llvm.initialize_all_asmprinters();
     tm = llvm.Target.from_triple(module.triple).create_target_machine(jit=True);
     with tempfile.TemporaryDirectory() as cache {
-        with patch("jaclang.compiler.driver.jir.get_jir_cache_dir", return_value=cache) {
+        with patch(
+            "jaclang.compiler.driver.jir.get_jir_cache_dir", return_value=cache
+        ) {
             floors = jit_win_floors(plan, module, tm);
             again = jit_win_floors(plan, module, tm);
         }

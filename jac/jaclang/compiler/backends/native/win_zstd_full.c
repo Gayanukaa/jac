@@ -17,6 +17,17 @@
 #define ZSTD_DEPS_NEED_MATH64
 #include "common/zstd_deps.h"
 
+/* cpuid is x86 asm and this IR also links for aarch64; BMI2 is off anyway. */
+#include "common/mem.h"
+#include <intrin.h>
+#pragma push_macro("__x86_64__")
+#pragma push_macro("_M_X64")
+#undef __x86_64__
+#undef _M_X64
+#include "common/cpu.h"
+#pragma pop_macro("_M_X64")
+#pragma pop_macro("__x86_64__")
+
 #include "common/debug.c"
 #include "common/entropy_common.c"
 #include "common/error_private.c"

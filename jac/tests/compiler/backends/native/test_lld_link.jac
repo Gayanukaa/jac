@@ -288,6 +288,9 @@ test "the zlib, bz2 and zstd IR floors define what the stdlib imports and need o
             - {"memcpy", "memmove", "memset", "malloc", "calloc", "free", "abort"};
         assert not extra , f"{dll} floor needs more than ucrtbase: {sorted(extra)}";
         assert "target triple" not in ir , "the link names the target, not the IR";
+        assert " asm " not in ir and "@llvm.x86." not in ir , (
+            f"{dll} floor has x86-only code, so it cannot link for aarch64"
+        );
     }
     assert not {
         n

@@ -61,7 +61,7 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
              ),
              (
                  "win_zstd_full.ll",
-                 "36539bf6e4caaccf7ca2b002d54b24d33d8ad341fc5c1fede02b45fd43ea594e"
+                 "62f0a7f9a3cdb6489fed7bad58ab5030e1c0f374c643729127d254c9c4e4f6d4"
              )
          ),
          "z.dll": (
@@ -69,12 +69,14 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
                  "win_zlib.ll",
                  "f7103a6138e9ffa425dd22830128ccbe52fe25f829cb106b6eb52fbb57db8088"
              ),
+
          ),
          "bz2.dll": (
              (
                  "win_bz2.ll",
                  "21f336b30698c9b7d7d07b7cf2a2f400f158b38c0f341457ed84d1675581966a"
              ),
+
          )
      },
      WIN_DEFERRED_FLOOR_DLLS: tuple[str, ...] = (

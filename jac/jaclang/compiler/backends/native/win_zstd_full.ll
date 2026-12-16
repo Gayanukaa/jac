@@ -10105,7 +10105,7 @@ define dso_local ptr @ZSTD_createCCtx_advanced(ptr noundef readonly captures(non
   %6 = load ptr, ptr %5, align 8
   %7 = icmp eq ptr %6, null
   %8 = xor i1 %4, %7
-  br i1 %8, label %20, label %9
+  br i1 %8, label %24, label %9
 
 9:                                                ; preds = %1
   br i1 %4, label %14, label %10
@@ -10123,55 +10123,26 @@ define dso_local ptr @ZSTD_createCCtx_advanced(ptr noundef readonly captures(non
 16:                                               ; preds = %10, %14
   %17 = phi ptr [ %13, %10 ], [ %15, %14 ]
   %18 = icmp eq ptr %17, null
-  br i1 %18, label %20, label %19
+  br i1 %18, label %24, label %19
 
 19:                                               ; preds = %16
-  call void @llvm.lifetime.start.p0(i64 24, ptr nonnull %2) #37
+  call void @llvm.lifetime.start.p0(i64 24, ptr nonnull %2)
   call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(24) %2, ptr noundef nonnull align 8 dereferenceable(24) %0, i64 24, i1 false)
-  call fastcc void @ZSTD_initCCtx(ptr noundef %17, ptr noundef %2) #36
-  call void @llvm.lifetime.end.p0(i64 24, ptr nonnull %2) #37
-  br label %20
+  %20 = tail call ptr @memset(ptr noundef nonnull %17, i32 noundef 0, i64 noundef 5272) #38
+  %21 = getelementptr inbounds nuw i8, ptr %17, i64 896
+  call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(24) %21, ptr noundef nonnull readonly align 8 dereferenceable(24) %2, i64 24, i1 false)
+  %22 = getelementptr inbounds nuw i8, ptr %17, i64 8
+  store i32 0, ptr %22, align 8
+  %23 = tail call i64 @ZSTD_CCtx_reset(ptr noundef nonnull %17, i32 noundef 2) #36
+  call void @llvm.lifetime.end.p0(i64 24, ptr nonnull %2)
+  br label %24
 
-20:                                               ; preds = %19, %16, %1
-  %21 = phi ptr [ null, %1 ], [ %17, %19 ], [ null, %16 ]
-  ret ptr %21
+24:                                               ; preds = %19, %16, %1
+  %25 = phi ptr [ null, %1 ], [ %17, %19 ], [ null, %16 ]
+  ret ptr %25
 }
 
 declare void @llvm.memcpy.p0.p0.i64(ptr noalias writeonly captures(none), ptr noalias readonly captures(none), i64, i1 immarg) #10
-
-define internal fastcc void @ZSTD_initCCtx(ptr noundef nonnull %0, ptr noundef nonnull readonly captures(none) %1) unnamed_addr #1 {
-  %3 = tail call ptr @memset(ptr noundef nonnull %0, i32 noundef 0, i64 noundef 5272) #38
-  %4 = getelementptr inbounds nuw i8, ptr %0, i64 896
-  tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(24) %4, ptr noundef nonnull align 8 dereferenceable(24) %1, i64 24, i1 false)
-  %5 = tail call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"(i32 0, i32 0) #37
-  %6 = extractvalue { i32, i32, i32, i32 } %5, 0
-  %7 = icmp sgt i32 %6, 0
-  br i1 %7, label %8, label %19
-
-8:                                                ; preds = %2
-  %9 = tail call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"(i32 1, i32 0) #37
-  %10 = icmp samesign ugt i32 %6, 6
-  br i1 %10, label %11, label %19
-
-11:                                               ; preds = %8
-  %12 = tail call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"(i32 7, i32 0) #37
-  %13 = extractvalue { i32, i32, i32, i32 } %12, 1
-  %14 = and i32 %13, 8
-  %15 = icmp eq i32 %14, 0
-  br i1 %15, label %19, label %16
-
-16:                                               ; preds = %11
-  %17 = lshr i32 %13, 8
-  %18 = and i32 %17, 1
-  br label %19
-
-19:                                               ; preds = %2, %8, %11, %16
-  %20 = phi i32 [ 0, %11 ], [ %18, %16 ], [ 0, %8 ], [ 0, %2 ]
-  %21 = getelementptr inbounds nuw i8, ptr %0, i64 8
-  store i32 %20, ptr %21, align 8
-  %22 = tail call i64 @ZSTD_CCtx_reset(ptr noundef nonnull %0, i32 noundef 2) #36
-  ret void
-}
 
 define dso_local noundef ptr @ZSTD_initStaticCCtx(ptr noundef %0, i64 noundef %1) local_unnamed_addr #1 {
   %3 = alloca %struct.ZSTD_cwksp, align 8
@@ -10181,7 +10152,7 @@ define dso_local noundef ptr @ZSTD_initStaticCCtx(ptr noundef %0, i64 noundef %1
   %6 = and i64 %5, 7
   %7 = icmp eq i64 %6, 0
   %8 = and i1 %4, %7
-  br i1 %8, label %9, label %100
+  br i1 %8, label %9, label %87
 
 9:                                                ; preds = %2
   store ptr %0, ptr %3, align 8
@@ -10212,7 +10183,7 @@ define dso_local noundef ptr @ZSTD_initStaticCCtx(ptr noundef %0, i64 noundef %1
   store ptr %25, ptr %21, align 8
   store ptr %25, ptr %13, align 8
   %26 = icmp eq ptr %0, null
-  br i1 %26, label %100, label %27
+  br i1 %26, label %87, label %27
 
 27:                                               ; preds = %9
   %28 = tail call ptr @memset(ptr noundef nonnull %0, i32 noundef 0, i64 noundef 5272) #38
@@ -10229,7 +10200,7 @@ define dso_local noundef ptr @ZSTD_initStaticCCtx(ptr noundef %0, i64 noundef %1
   %37 = ptrtoint ptr %35 to i64
   %38 = sub i64 %36, %37
   %39 = icmp ult i64 %38, 20184
-  br i1 %39, label %100, label %40
+  br i1 %39, label %87, label %40
 
 40:                                               ; preds = %27
   %41 = getelementptr inbounds nuw i8, ptr %0, i64 720
@@ -10317,33 +10288,14 @@ define dso_local noundef ptr @ZSTD_initStaticCCtx(ptr noundef %0, i64 noundef %1
   store ptr %83, ptr %84, align 8
   %85 = getelementptr inbounds nuw i8, ptr %0, i64 3552
   store i64 8920, ptr %85, align 8
-  %86 = call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"(i32 0, i32 0) #37
-  %87 = extractvalue { i32, i32, i32, i32 } %86, 0
-  %88 = icmp sgt i32 %87, 0
-  br i1 %88, label %89, label %97
+  %86 = getelementptr inbounds nuw i8, ptr %0, i64 8
+  store i32 0, ptr %86, align 8
+  br label %87
 
-89:                                               ; preds = %82
-  %90 = call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"(i32 1, i32 0) #37
-  %91 = icmp samesign ugt i32 %87, 6
-  br i1 %91, label %92, label %97
-
-92:                                               ; preds = %89
-  %93 = call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"(i32 7, i32 0) #37
-  %94 = extractvalue { i32, i32, i32, i32 } %93, 1
-  %95 = lshr i32 %94, 8
-  %96 = and i32 %95, 1
-  br label %97
-
-97:                                               ; preds = %82, %89, %92
-  %98 = phi i32 [ %96, %92 ], [ 0, %89 ], [ 0, %82 ]
-  %99 = getelementptr inbounds nuw i8, ptr %0, i64 8
-  store i32 %98, ptr %99, align 8
-  br label %100
-
-100:                                              ; preds = %27, %9, %2, %97
-  %101 = phi ptr [ %0, %97 ], [ null, %2 ], [ null, %9 ], [ null, %27 ]
+87:                                               ; preds = %27, %9, %2, %82
+  %88 = phi ptr [ %0, %82 ], [ null, %2 ], [ null, %9 ], [ null, %27 ]
   call void @llvm.lifetime.end.p0(i64 72, ptr nonnull %3) #37
-  ret ptr %101
+  ret ptr %88
 }
 
 define dso_local range(i64 -64, 1) i64 @ZSTD_freeCCtx(ptr noundef %0) local_unnamed_addr #1 {
@@ -51156,11 +51108,16 @@ define dso_local i64 @ZSTD_compressCCtx(ptr noundef %0, ptr noundef %1, i64 noun
 define dso_local i64 @ZSTD_compress(ptr noundef %0, i64 noundef %1, ptr noundef %2, i64 noundef %3, i32 noundef %4) local_unnamed_addr #1 {
   %6 = alloca %struct.ZSTD_CCtx_s, align 8
   call void @llvm.lifetime.start.p0(i64 5272, ptr nonnull %6) #37
-  call fastcc void @ZSTD_initCCtx(ptr noundef %6, ptr noundef @ZSTD_defaultCMem) #36
-  %7 = call i64 @ZSTD_compress_usingDict(ptr noundef nonnull %6, ptr noundef %0, i64 noundef %1, ptr noundef %2, i64 noundef %3, ptr noundef null, i64 noundef 0, i32 noundef %4) #36
+  %7 = call ptr @memset(ptr noundef nonnull %6, i32 noundef 0, i64 noundef 5272) #38
+  %8 = getelementptr inbounds nuw i8, ptr %6, i64 896
+  call void @llvm.memset.p0.i64(ptr noundef nonnull align 8 dereferenceable(24) %8, i8 0, i64 24, i1 false)
+  %9 = getelementptr inbounds nuw i8, ptr %6, i64 8
+  store i32 0, ptr %9, align 8
+  %10 = call i64 @ZSTD_CCtx_reset(ptr noundef nonnull %6, i32 noundef 2) #36
+  %11 = call i64 @ZSTD_compress_usingDict(ptr noundef nonnull %6, ptr noundef %0, i64 noundef %1, ptr noundef %2, i64 noundef %3, ptr noundef null, i64 noundef 0, i32 noundef %4) #36
   call fastcc void @ZSTD_freeCCtxContent(ptr noundef %6) #36
   call void @llvm.lifetime.end.p0(i64 5272, ptr nonnull %6) #37
-  ret i64 %7
+  ret i64 %11
 }
 
 define dso_local i64 @ZSTD_estimateCDictSize_advanced(i64 noundef %0, ptr noundef readonly captures(none) %1, i32 noundef %2) local_unnamed_addr #12 {
