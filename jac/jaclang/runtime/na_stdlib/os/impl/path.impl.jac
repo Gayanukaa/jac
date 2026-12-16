@@ -249,9 +249,42 @@ impl normpath(path: str) -> str {
     return out;
 }
 
+impl _nt_expanduser(path: str) -> str {
+    end: int = 1;
+    while end < len(path) and path[end] != "/" and path[end] != "\\" {
+        end += 1;
+    }
+    home: str | None = os.getenv("USERPROFILE");
+    if home is None {
+        tail: str | None = os.getenv("HOMEPATH");
+        if tail is None {
+            return path;
+        }
+        home = (os.getenv("HOMEDRIVE") or "") + tail;
+    }
+    if end != 1 {
+        name: str = path[1:end];
+        user: str | None = os.getenv("USERNAME");
+        if user is None or name != user {
+            (parent, leaf) = split(home);
+            if user is None or leaf != user {
+                return path;
+            }
+            if parent and parent[-1] not in "\\/:" {
+                parent += "\\";
+            }
+            home = parent + name;
+        }
+    }
+    return home + path[end:];
+}
+
 impl expanduser(path: str) -> str {
     if not path.startswith("~") {
         return path;
+    }
+    if int(__jac_platform_id()) == 2 {
+        return _nt_expanduser(path);
     }
     end = path.find("/");
     if end < 0 {

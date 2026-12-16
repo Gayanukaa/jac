@@ -80,6 +80,10 @@ native layout records the emitted name separately from its source-level key.
   account when unset, and `~name` looks up that user independently of `HOME`.
   Unknown users leave the path unchanged. The reentrant account lookup uses
   platform-specific `struct passwd` layouts and grows its buffer on `ERANGE`.
+  On Windows it follows `ntpath.expanduser`: `\` ends the user name like `/`,
+  the home is `USERPROFILE`, or `HOMEDRIVE` and `HOMEPATH` without it, `HOME`
+  is not read, and `~name` is a sibling of the home folder when that folder is
+  named after `USERNAME`.
   Qualified `os.path` calls and direct/aliased imports use the same bundled
   implementation; no Python runtime is required.
 - **`json.jac`** (#6940 Phase 1) -- a recursive-descent `loads` over boxed

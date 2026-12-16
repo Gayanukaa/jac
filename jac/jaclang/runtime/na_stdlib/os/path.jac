@@ -68,4 +68,7 @@ def:pub relpath(path: str, start: str = ".") -> str;
 def:pub normpath(path: str) -> str;
 
 
+def _nt_expanduser(path: str) -> str;
+
+
 def:pub expanduser(path: str) -> str;

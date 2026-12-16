@@ -1,12 +1,14 @@
 """Native os.path members must report real file-system state on the host."""
 
-import from tests.support { jac_command, native_build_fails, program_ir }
+import from tests.support { jac_command, native_build, native_build_fails, program_ir }
 
 import os;
 import re;
 import subprocess;
+import sys;
 import tempfile;
 import from pathlib { Path }
+import from unittest.mock { patch }
 
 glob FIXTURES = str(Path(__file__).resolve().parent / "fixtures");
 
@@ -75,6 +77,54 @@ test "os path dirname and basename split backslash, drive and unc paths like the
         if (head, tail) != os.path.split(path)
     ];
     assert len(rows) == 9 and not wrong , "\n".join(wrong) or str(rows);
+}
+
+test "os path expanduser expands like the host os.path on windows" {
+    if sys.platform != "win32" {
+        testskip("ntpath's rule; test_native_expanduser has the POSIX one");
+    } else {
+        cases: list[dict[str, str | None]] = [
+            {},
+            {"HOME": "C:\\jac home"},
+            {"USERPROFILE": None, "HOMEDRIVE": "C:", "HOMEPATH": "\\Users\\jac probe"},
+            {"USERPROFILE": None, "HOMEDRIVE": None, "HOMEPATH": "\\Users\\jac probe"},
+            {"USERPROFILE": None, "HOMEPATH": None},
+            {"USERPROFILE": "C:\\Users\\jacprobe", "USERNAME": "jacprobe"},
+            {"USERPROFILE": "D:\\profiles\\p1", "USERNAME": "jacprobe"},
+            {"USERPROFILE": "C:\\Users\\jacprobe", "USERNAME": None},
+            {"USERPROFILE": "C:\\Users\\Müller"}
+        ];
+        with tempfile.TemporaryDirectory() as directory {
+            binary = os.path.join(directory, "probe.bin");
+            native_build(os.path.join(FIXTURES, "os_path_nt_expanduser.jac"), binary);
+            for changes in cases {
+                env = dict(os.environ);
+                for (name, value) in changes.items() {
+                    if value is None {
+                        env.pop(name, None);
+                    } else {
+                        env[name] = value;
+                    }
+                }
+                ran = subprocess.run(
+                    [binary], env=env, capture_output=True, text=True, timeout=60
+                );
+                assert ran.returncode == 0 , ran.stdout + ran.stderr;
+                rows = [
+                    line.split("|") for line in ran.stdout.rstrip("\n").split("\n")
+                ];
+                with patch.dict(os.environ, env, clear=True) {
+                    wrong = [
+                        f"{path!r}: native {got!r}, host {os.path.expanduser(path)!r}"
+                        for (path, got) in rows
+                        if got != os.path.expanduser(path)
+                    ];
+                }
+                assert len(rows) == 13 and not wrong , f"{changes}: "
+                    + ("\n".join(wrong) or str(rows));
+            }
+        }
+    }
 }
 
 test "basename and dirname take the / intrinsics on every target but windows" {
