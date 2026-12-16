@@ -45,6 +45,8 @@ glob ELF_INTERPRETERS: dict[str, list[str]] = {
          + '</compatibility>\n'
          + '<application xmlns="urn:schemas-microsoft-com:asm.v3">\n'
          + '<windowsSettings>\n'
+         + '<activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">'
+         + 'UTF-8</activeCodePage>\n'
          + '<longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">'
          + 'true</longPathAware>\n'
          + '</windowsSettings>\n'
