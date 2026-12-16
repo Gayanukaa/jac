@@ -230,8 +230,9 @@ Returns what a spawn_server server wrote, and removes its log file.
 def stop_server(server: subprocess.Popen | None) -> str {
     output = "";
     if server {
-        server.terminate();
+        # The group goes first: a Windows tree is found only through its root.
         _signal_group(server.pid, int(signal.SIGTERM));
+        server.terminate();
         try {
             server.`wait(timeout=5);
         } except subprocess.TimeoutExpired {

@@ -1,6 +1,6 @@
 """Stopping a service never signals a process group the service does not lead.
 
-`stop_service` follows `terminate` with a group signal so a service's own
+`stop_service` pairs `terminate` with a group signal so a service's own
 children (a dev app's vite process) are reaped with it. A child that was not
 started in its own session shares the caller's group, and signalling that
 group kills the caller and everything beside it: on CI that is the runner
@@ -107,6 +107,41 @@ test "a child that leads its own session takes its children down with it" {
                 leader.kill();
             }
             leader.`wait();
+        }
+    }
+}
+
+# Windows has no sessions: the group is the target's process tree.
+test "on windows a group signal ends the target's process tree" {
+    if os.name != "nt" {
+        testskip("the session cases above cover POSIX");
+    }
+    leader = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); print(c.pid, flush=True); time.sleep(60)"
+        ],
+        stdout=subprocess.PIPE,
+        text=True
+    );
+    child = 0;
+    try {
+        child = int(_as_any(leader.stdout).readline());
+        _signal_group(leader.pid, int(signal.SIGTERM));
+        assert _wait_gone(leader, 5.0) , "the target itself must be ended";
+        deadline = time.monotonic() + 5.0;
+        while _pid_alive(child) and time.monotonic() < deadline {
+            time.sleep(0.05);
+        }
+        assert not _pid_alive(child) , "the target's own child outlived it";
+    } finally {
+        if leader.poll() is None {
+            leader.kill();
+        }
+        leader.`wait();
+        if child and _pid_alive(child) {
+            subprocess.run(["taskkill", "/F", "/PID", str(child)], capture_output=True);
         }
     }
 }

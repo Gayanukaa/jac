@@ -14409,6 +14409,7 @@ graph import scale {
         tests.microservices.test_stop_signal_scope {
             ServiceProcessManager,
             _owns_group,
+            _pid_alive,
             _signal_group
         },
         tests.support.stop_server { _signal_group },

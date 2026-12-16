@@ -253,10 +253,10 @@ impl ServiceProcessManager.stop_service(name: str) -> bool {
     if proc {
         logger.info(f"Stopping {name} (pid={proc.pid})...");
         own_session = bool(self._own_sessions.pop(proc.pid, False));
-        proc.terminate();
         if own_session {
             _signal_group(proc.pid, int(signal.SIGTERM));
         }
+        proc.terminate();
         try {
             proc.`wait(timeout=10);
         } except subprocess.TimeoutExpired {
@@ -612,6 +612,10 @@ impl _owns_group(pid: int) -> bool {
 impl _signal_group(pid: int, sig: int) -> None {
     import os;
     if pid <= 0 {
+        return;
+    }
+    if os.name == "nt" {
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True);
         return;
     }
     if _owns_group(pid) {
