@@ -60,6 +60,10 @@ def env_int(name: str, fallback: int) -> int;
 
 def maybe_malloc_trim -> None;
 
+glob _CHILD_JOB: dict[str, int] = {};
+
+def tie_to_this_process(proc: any) -> None;
+
 def memory_headroom_bytes(
     cgroup_root: str = "/sys/fs/cgroup", self_cgroup: str = "/proc/self/cgroup"
 ) -> int;

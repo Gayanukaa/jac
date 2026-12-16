@@ -285,6 +285,8 @@ graph import {
         register_project_template
     }
     cli.workpool ++> [
+        client.vite_bundler.ViteBundler.start_dev_server
+            | dist.precompile_bytecode._fan_out_shards { tie_to_this_process },
         compiler.backends.native.na_compile_pass.codegen_map {
             MEM_HEADROOM,
             memory_headroom_bytes

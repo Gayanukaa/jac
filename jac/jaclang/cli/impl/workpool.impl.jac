@@ -544,6 +544,49 @@ impl should_retire(served: int, recycle: int, rss_mb: int, rss_cap: int) -> bool
     return rss_cap > 0 and rss_mb >= rss_cap;
 }
 
+impl tie_to_this_process(proc: any) -> None {
+    import sys;
+    if sys.platform != "win32" {
+        return;
+    }
+    try {
+        import ctypes;
+        kernel32 = ctypes.windll.kernel32;
+        if "job" not in _CHILD_JOB {
+            _CHILD_JOB["job"] = 0;
+            if ctypes.sizeof(ctypes.c_void_p) != 8 {
+                return;
+            }
+            create = getattr(kernel32, "CreateJobObjectW");
+            create.restype = ctypes.c_void_p;
+            create.argtypes = [ctypes.c_void_p, ctypes.c_void_p];
+            configure = getattr(kernel32, "SetInformationJobObject");
+            configure.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_int,
+                ctypes.c_void_p,
+                ctypes.c_uint32
+            ];
+            job = create(None, None);
+            if not job {
+                return;
+            }
+            limits = (ctypes.c_ulonglong * 18)();
+            limits[2] = 0x2000;
+            if not configure(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) {
+                getattr(kernel32, "CloseHandle")(ctypes.c_void_p(job));
+                return;
+            }
+            _CHILD_JOB["job"] = int(job);
+        }
+        if _CHILD_JOB["job"] {
+            assign = getattr(kernel32, "AssignProcessToJobObject");
+            assign.argtypes = [ctypes.c_void_p, ctypes.c_void_p];
+            assign(_CHILD_JOB["job"], int(getattr(proc, "_handle")));
+        }
+    } except (OSError, AttributeError, ValueError) {}
+}
+
 impl maybe_malloc_trim -> None {
     try {
         import ctypes;

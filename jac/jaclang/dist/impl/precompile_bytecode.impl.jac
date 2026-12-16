@@ -1552,53 +1552,12 @@ impl _shard_sources(
     ];
 }
 
-impl _kill_on_close_job -> (int | None) {
-    if sys.platform != "win32" {
-        return None;
-    }
-    try {
-        import ctypes;
-        if ctypes.sizeof(ctypes.c_void_p) != 8 {
-            return None;
-        }
-        kernel32 = ctypes.windll.kernel32;
-        create = getattr(kernel32, "CreateJobObjectW");
-        create.restype = ctypes.c_void_p;
-        create.argtypes = [ctypes.c_void_p, ctypes.c_void_p];
-        configure = getattr(kernel32, "SetInformationJobObject");
-        configure.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_int,
-            ctypes.c_void_p,
-            ctypes.c_uint32
-        ];
-        getattr(kernel32, "AssignProcessToJobObject").argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_void_p
-        ];
-        job = create(None, None);
-        if not job {
-            return None;
-        }
-        limits = (ctypes.c_ulonglong * 18)();
-        limits[2] = 0x2000;
-        if not configure(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) {
-            getattr(kernel32, "CloseHandle")(ctypes.c_void_p(job));
-            return None;
-        }
-        return int(job);
-    } except (OSError, AttributeError, ValueError) {
-        return None;
-    }
-}
-
 impl _fan_out_shards(jobs: int, units: int) -> None {
     import subprocess;
     import tempfile;
     started = time.monotonic();
     shards = min(units, jobs * 4);
     argv = [sys.executable] + sys.orig_argv[1:];
-    job = _kill_on_close_job();
     pending = list(range(1, shards + 1));
     running: list[any] = [];
     logs: dict[any, str] = {};
@@ -1624,12 +1583,7 @@ impl _fan_out_shards(jobs: int, units: int) -> None {
                             stderr=subprocess.STDOUT
                         );
                     }
-                    if job is not None {
-                        import ctypes;
-                        getattr(ctypes.windll.kernel32, "AssignProcessToJobObject")(
-                            job, int(getattr(proc, "_handle"))
-                        );
-                    }
+                    tie_to_this_process(proc);
                     running.append(proc);
                     logs[proc] = log_path;
                 } except OSError {

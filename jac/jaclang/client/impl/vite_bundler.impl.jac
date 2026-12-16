@@ -1356,6 +1356,7 @@ impl ViteBundler.start_dev_server(
     } else {
         process = subprocess.Popen(command, cwd=build_dir);
     }
+    tie_to_this_process(process);
     return process;
 }
 
