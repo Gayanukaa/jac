@@ -755,7 +755,9 @@ impl PgStore._peer_sessions -> list[dict[str, any]] {
 
 
 impl PgStore._reap_dead_sessions -> int {
-    if not self.conninfo.unix_socket_dir {
+    if not self.conninfo.unix_socket_dir
+        and self._run("SELECT current_setting('jac.embedded', true)", {})[0][0]
+            != 'on' {
         return 0;
     }
     n = 0;

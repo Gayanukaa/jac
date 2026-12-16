@@ -351,7 +351,7 @@ impl PgRuntime._server_opts -> str {
     if os.name == "nt" {
         return (
             f"-p {self.port} -c listen_addresses=127.0.0.1 "
-            '-c unix_socket_directories="" '
+            '-c unix_socket_directories="" -c jac.embedded=on '
             f"-c dynamic_shared_memory_type=windows {tuning}"
         );
     }
