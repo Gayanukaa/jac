@@ -24,7 +24,7 @@ $tree = @($all | Where-Object { $ids.ContainsKey([int]$_.ProcessId) })
 switch ($env:STALL_MODE) {
   "cpu" {
     $t = 0; foreach ($p in $tree) { $t += $p.UserModeTime + $p.KernelModeTime }
-    [math]::Floor($t / 1e7)
+    "$([math]::Floor($t / 1e7)) $(($tree.ProcessId | Sort-Object) -join ",")"
   }
   "show" {
     $tree | Sort-Object ProcessId | Format-Table -AutoSize ProcessId,
@@ -47,13 +47,15 @@ switch ($env:STALL_MODE) {
 
 tree() { STALL_MODE="$1" powershell.exe -NoProfile -Command "$TREE"; }
 
-quiet=0 start=
+# Exited workers leave the CPU sum, so a changed process tree is progress.
+quiet=0 start= pids=
 while sleep 60; do
-  cpu=$(tree cpu) || exit 0
-  cpu=${cpu//$'\r'/}
+  now=$(tree cpu) || exit 0
+  now=${now//$'\r'/}
+  cpu=${now%% *}
   # Green builds always burn CPU; the stalled one sat at a flat 27 s.
-  if [ -z "$start" ] || [ $((cpu - start)) -ge 5 ]; then
-    start=$cpu quiet=0
+  if [ -z "$start" ] || [ "${now#* }" != "$pids" ] || [ $((cpu - start)) -ge 5 ]; then
+    start=$cpu pids=${now#* } quiet=0
   else
     quiet=$((quiet + 1))
   fi
