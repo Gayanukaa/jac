@@ -32,6 +32,9 @@ impl dir_writable(path: str) -> bool {
         return False;
     }
     probe = path + "/.jac-write-probe";
+    if int(__jac_platform_id()) == 2 {
+        probe = f"{probe}-{os.getpid()}";
+    }
     if not write_file(probe, b"") {
         return False;
     }

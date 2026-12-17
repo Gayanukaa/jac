@@ -241,6 +241,29 @@ test "an unwritable cache root falls back to the temp dir" {
 }
 
 
+"""Windows refuses a file another boot's probe holds for delete; a directory at
+the shared probe name stands in for that, and must not send the boot to TEMP."""
+test "a busy shared write probe does not send a windows boot to the temp dir" {
+    if os.name != "nt" {
+        return;
+    }
+    st = prepared();
+    tmpdir = Path(tempfile.mkdtemp(prefix="jac-fused-probe-"));
+    env = dict(st["env"]);
+    for name in ("TMPDIR", "TMP", "TEMP") {
+        env[name] = str(tmpdir);
+    }
+    probe = st["explicit"] / ".jac-write-probe";
+    probe.mkdir();
+    try {
+        run = run_launcher(st["one"], env, str(st["tmp"]));
+    } finally {
+        probe.rmdir();
+    }
+    assert run.returncode == 0 , f"the boot failed (exit {run.returncode}):\n{run.stderr}";
+    assert not (tmpdir / "jac-cache").exists() , f"the boot left its writable root for the temp dir:\n{run.stderr}";
+}
+
 test "launcher upgrades the backup boundary without touching persistent data" {
     st = prepared();
     base = Path(st["explicit"]);
